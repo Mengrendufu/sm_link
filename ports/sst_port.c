@@ -118,19 +118,17 @@ bool SST_Task_defer(SST_Task const *me, SST_EQueue *queue,
     return true;
 }
 
-bool SST_Task_deferFront(SST_Task const *me, SST_EQueue *queue,
-                         SST_Evt const *evt) {
-    SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
-    (void)me;
-    if (queue->nUsed == queue->end + 1U) {
+bool SST_EQueue_deferFront(SST_EQueue *me, SST_Evt const *evt) {
+    SM_REQUIRE(me != NULL && evt != NULL);
+    if (me->nUsed == me->end + 1U) {
         return false;
     }
     /* Front insert claims the free slot one step ahead of tail, so the
      * next recall returns this event before the previously queued
      * entries. */
-    queue->tail = queue->tail == queue->end ? 0U : queue->tail + 1U;
-    queue->sto[queue->tail] = SST_newRef(evt);
-    ++queue->nUsed;
+    me->tail = me->tail == me->end ? 0U : me->tail + 1U;
+    me->sto[me->tail] = SST_newRef(evt);
+    ++me->nUsed;
     return true;
 }
 

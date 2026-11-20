@@ -75,7 +75,7 @@ static bool SM_Linker_deferMsg_(SM_Linker *me, SST_EQueue *queue,
 static bool SM_Linker_deferFront_(SM_Linker *me, SST_EQueue *queue,
                                   SM_Link_Evt const *evt) {
     SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
-    return SST_Task_deferFront(&me->super, queue, &evt->super);
+    return SST_EQueue_deferFront(queue, &evt->super);
 }
 
 /* IPriv: recall one deferred event from a caller-selected queue;
