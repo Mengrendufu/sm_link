@@ -28,6 +28,13 @@ static inline bool SM_LinkMsg_isInRetry(SM_Link_Evt const *evt) {
     return evt->retryLeft < SM_LINK_DEFAULT_RETRY_LIFE;
 }
 
+/* IPub: arm the retry countdown when a transfer enters the pending
+ * table. TX bookkeeping may write through the const per SM_Link_Evt's
+ * writable contract. */
+static inline void SM_LinkMsg_armRetry(SM_Link_Evt const *evt) {
+    ((SM_Link_Evt *)evt)->retryCtr = SM_LINK_DEFAULT_RETRY_CTR;
+}
+
 /* IPub: has this event waited in a mounted endpoint queue? The
  * sequential-defer history survives the AO inbox hop so a later
  * busy-window defer can keep the event's seniority. */

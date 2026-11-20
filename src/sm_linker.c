@@ -228,7 +228,7 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
             SM_REQUIRE(tx != NULL);
             if (SM_LinkMsg_isPendable(tx) &&
                 SM_LinkPendingTable_enter(&ao->pendingTbl, tx)) {
-                ((SM_Link_Evt *)tx)->retryCtr = SM_LINK_DEFAULT_RETRY_CTR;
+                SM_LinkMsg_armRetry(tx);
             } else {
                 SM_LinkMsg_pldGc(tx);
             }
