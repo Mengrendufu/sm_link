@@ -21,13 +21,13 @@ typedef uint32_t SST_LockKey;
 typedef struct SST_EQueue SST_EQueue;
 
 /* Use caller-owned storage and serialize operations in the owning AO.
- * Drain before reinitializing. Defer appends FIFO and retains on success;
- * SST_EQueue_enterLIFO inserts at the pop end so the next recall
- * returns it first.
- * peek borrows until the next mutation. Recall posts the oldest event to
- * the AO inbox front, then releases the defer reference. Recall returns
- * false only if the defer queue is empty. An AO inbox overflow violates
- * the post contract. */
+ * Drain before reinitializing. Defer appends FIFO; SST_EQueue_enterLIFO
+ * inserts at the pop end so the next recall returns it first. Both
+ * retain the event on success.
+ * peek borrows until the next mutation. Recall posts the event at the
+ * pop end to the AO inbox front, then releases the defer reference.
+ * Recall returns false only if the defer queue is empty. An AO inbox
+ * overflow violates the post contract. */
 
 /* Port extensions after the task operations:
  * newRef returns the same event, retaining it if pooled.

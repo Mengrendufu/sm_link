@@ -243,8 +243,10 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
             /* Retries, sequential-defer history and ACKs keep their
              * seniority at the generic queue's pop end; anything else
              * queues FIFO. */
-            if (SM_LinkMsg_isInRetry(tx) || tx->deferred != 0U ||
-                SM_LinkMsg_isAckMsg(tx)) {
+            if (
+                SM_LinkMsg_isInRetry(tx) || tx->deferred != 0U ||
+                SM_LinkMsg_isAckMsg(tx)
+            ) {
                 SM_ALLEGE(SM_Linker_deferFront_(ao,
                                           &ao->genericDeferMsgQueue, tx));
             } else {

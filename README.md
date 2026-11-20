@@ -247,8 +247,8 @@ exit. Do not post to an AO before its synchronous init has finished.
 Use `SST_EQueue_init()` through `sst.h` with caller-owned event
 pointer storage. `SST_Task_defer(task, queue, evt)` appends to the defer
 queue. `SST_Task_recall(task, queue)` inserts
-the oldest deferred event at the AO inbox front and returns false only if the
-defer queue is empty. Deferring a pooled event retains a separate reference
+the event at the defer queue's pop end into the AO inbox front and returns
+false only if the defer queue is empty. Deferring a pooled event retains a separate reference
 before dispatch releases its own. On recall, the inbox retains a reference
 before Defer releases its own. The AO releases the inbox reference via
 `SST_gc()` after dispatch.

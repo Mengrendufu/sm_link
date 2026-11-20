@@ -22,7 +22,7 @@ enum { SM_LINK_DEFAULT_RETRY_CTR = 2 };
 
 /* msg points to protocol-defined storage. The linker keeps it alive without
  * interpreting its bytes. TX events themselves must be writable so the linker
- * can update the retry counters. */
+ * can update the retry counters and defer-history flag. */
 typedef struct {
     SST_Evt super;
     uint8_t retryLeft; /* Remaining resends, not counting the first send. */
