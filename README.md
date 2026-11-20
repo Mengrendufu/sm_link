@@ -32,14 +32,14 @@ storage. HDLC instances and driver setup belong to the application.
 The bundled Win32 port provides `SST_newRef` and `SST_gc` in `ports/sst_port.c`,
 and exposes them alongside
 `SST_Task_defer`, `SST_Task_recall`, `SST_EQueue_peek` and
-`SST_EQueue_deferFront` through
+`SST_EQueue_enterLIFO` through
 `sst.h`. These are port extensions, not upstream SST APIs.
 An AO inbox must have room for both `SST_Task_post()` and a non-empty
 `SST_Task_recall()`; overflow is a contract violation, not a recoverable refusal.
 While busy, the linker appends TX input to its generic defer queue.
 Retries, events carrying sequential-defer history
 (`SM_Link_Evt.deferred`) and ACKs insert at the pop end via
-`SST_EQueue_deferFront()` so the next recall returns them first; other
+`SST_EQueue_enterLIFO()` so the next recall returns them first; other
 events append FIFO. On
 `TRAN_DONE` it recalls one event and returns to idle. When an idle TX event
 is deferrable and an entry of the same message type still awaits an ACK

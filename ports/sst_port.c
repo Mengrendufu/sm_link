@@ -118,12 +118,12 @@ bool SST_Task_defer(SST_Task const *me, SST_EQueue *queue,
     return true;
 }
 
-bool SST_EQueue_deferFront(SST_EQueue *me, SST_Evt const *evt) {
+bool SST_EQueue_enterLIFO(SST_EQueue *me, SST_Evt const *evt) {
     SM_REQUIRE(me != NULL && evt != NULL);
     if (me->nUsed == me->end + 1U) {
         return false;
     }
-    /* Front insert claims the free slot one step ahead of tail, so the
+    /* LIFO insert claims the free slot one step ahead of tail, so the
      * next recall returns this event before the previously queued
      * entries. */
     me->tail = me->tail == me->end ? 0U : me->tail + 1U;
