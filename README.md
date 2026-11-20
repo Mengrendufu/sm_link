@@ -38,7 +38,7 @@ An AO inbox must have room for both `SST_Task_post()` and a non-empty
 `SST_Task_recall()`; overflow is a contract violation, not a recoverable refusal.
 While busy, the linker appends TX input to its generic defer queue.
 Retries, events carrying sequential-defer history
-(`SM_Link_Evt.deferred`) and ACKs insert at the pop end via
+(`SM_LinkMsg_isDeferred()`) and ACKs insert at the pop end via
 `SST_EQueue_enterLIFO()` so the next recall returns them first; other
 events append FIFO. On
 `TRAN_DONE` it recalls one event and returns to idle. When an idle TX event

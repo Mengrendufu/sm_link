@@ -28,6 +28,20 @@ static inline bool SM_LinkMsg_isInRetry(SM_Link_Evt const *evt) {
     return evt->retryLeft < SM_LINK_DEFAULT_RETRY_LIFE;
 }
 
+/* IPub: has this event waited in a mounted endpoint queue? The
+ * sequential-defer history survives the AO inbox hop so a later
+ * busy-window defer can keep the event's seniority. */
+static inline bool SM_LinkMsg_isDeferred(SM_Link_Evt const *evt) {
+    return evt->deferred != 0U;
+}
+
+/* IPub: stamp sequential-defer history when the event successfully
+ * enters a mounted endpoint queue. TX bookkeeping may write through
+ * the const per SM_Link_Evt's writable contract. */
+static inline void SM_LinkMsg_stampDeferred(SM_Link_Evt const *evt) {
+    ((SM_Link_Evt *)evt)->deferred = 1U;
+}
+
 /* IPort_MsgIO: reclaim the msg segment. The event and its msg
  * are two separate segments; msg is plain storage with no reference guard
  * of its own, so call sites invoke pldGc immediately BEFORE the paired

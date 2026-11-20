@@ -199,9 +199,7 @@ static SM_RetState SM_Linker_transIdle_(SM_Hsm * const me, SST_Evt const * const
             SM_LinkDeferQ *ep = SM_LinkDeferTable_find(&ao->deferTbl, tx);
             if (ep != NULL && SM_Linker_hasPendingType_(ao, ep)) {
                 if (SM_Linker_deferMsg_(ao, &ep->queue, tx)) {
-                    /* Stamp the sequential-defer history so a later
-                     * busy-window defer keeps its seniority. */
-                    ((SM_Link_Evt *)tx)->deferred = 1U;
+                    SM_LinkMsg_stampDeferred(tx);
                     (void)SM_Linker_recallMsg_(ao,
                                                &ao->genericDeferMsgQueue);
                 } else {
@@ -244,7 +242,7 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
              * seniority at the generic queue's pop end; anything else
              * queues FIFO. */
             if (
-                SM_LinkMsg_isInRetry(tx) || tx->deferred != 0U ||
+                SM_LinkMsg_isInRetry(tx) || SM_LinkMsg_isDeferred(tx) ||
                 SM_LinkMsg_isAckMsg(tx)
             ) {
                 SM_ALLEGE(SM_Linker_deferFront_(ao,
