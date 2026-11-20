@@ -11,3 +11,9 @@ target_compile_definitions(sm_link_loopback PRIVATE
     "SM_LINK_AO_EVT_HEADER=\"loopback_evt.h\"")
 target_link_libraries(sm_link_loopback PRIVATE sm_link sm_hdlc_encoder sm_hdlc_decoder)
 set_target_properties(sm_link_loopback PROPERTIES C_EXTENSIONS OFF)
+
+add_executable(sm_link_ordering ordering_test.c protocol_template.c)
+target_compile_definitions(sm_link_ordering PRIVATE
+    "SM_LINK_AO_EVT_HEADER=\"loopback_evt.h\"")
+target_link_libraries(sm_link_ordering PRIVATE sm_link)
+set_target_properties(sm_link_ordering PROPERTIES C_EXTENSIONS OFF)
