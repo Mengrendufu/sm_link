@@ -27,6 +27,8 @@ typedef struct {
     SST_Evt super;
     uint8_t retryLeft; /* Remaining resends, not counting the first send. */
     uint8_t retryCtr;  /* Retry ticks left before the next resend. */
+    uint8_t deferred;  /* Sequential-defer history: nonzero once the event
+                          has waited in a mounted endpoint queue. */
     void const *msg;
 } SM_Link_Evt;
 

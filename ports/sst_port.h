@@ -22,6 +22,7 @@ typedef struct SST_EQueue SST_EQueue;
 
 /* Use caller-owned storage and serialize operations in the owning AO.
  * Drain before reinitializing. Defer appends FIFO and retains on success;
+ * deferFront inserts at the pop end so the next recall returns it first.
  * peek borrows until the next mutation. Recall posts the oldest event to
  * the AO inbox front, then releases the defer reference. Recall returns
  * false only if the defer queue is empty. An AO inbox overflow violates
@@ -43,6 +44,7 @@ typedef struct SST_EQueue SST_EQueue;
     SST_Evt const *SST_newRef(SST_Evt const *evt); \
     void SST_gc(SST_Evt const *evt); \
     bool SST_Task_defer(SST_Task const *me, SST_EQueue *queue, SST_Evt const *evt); \
+    bool SST_Task_deferFront(SST_Task const *me, SST_EQueue *queue, SST_Evt const *evt); \
     bool SST_Task_recall(SST_Task *me, SST_EQueue *queue); \
     void SST_EQueue_init(SST_EQueue *me, SST_Evt const **sto, size_t size); \
     SST_Evt const *SST_EQueue_peek(SST_EQueue const *me);

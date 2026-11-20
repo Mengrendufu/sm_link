@@ -64,9 +64,18 @@ static SM_StatePtr SM_Linker_active_init_(SM_Hsm * const me) {
 
 /* IPriv: defer an event into a caller-selected queue; false on full. */
 static bool SM_Linker_deferMsg_(SM_Linker *me, SST_EQueue *queue,
-                                SM_Link_Evt const *evt) {
+                                SM_Link_Evt const *evt)
+{
     SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
     return SST_Task_defer(&me->super, queue, &evt->super);
+}
+
+/* IPriv: defer an event at the pop end of a caller-selected queue;
+ * the next recall returns it first. false on full. */
+static bool SM_Linker_deferFront_(SM_Linker *me, SST_EQueue *queue,
+                                  SM_Link_Evt const *evt) {
+    SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
+    return SST_Task_deferFront(&me->super, queue, &evt->super);
 }
 
 /* IPriv: recall one deferred event from a caller-selected queue;
@@ -190,6 +199,9 @@ static SM_RetState SM_Linker_transIdle_(SM_Hsm * const me, SST_Evt const * const
             SM_LinkDeferQ *ep = SM_LinkDeferTable_find(&ao->deferTbl, tx);
             if (ep != NULL && SM_Linker_hasPendingType_(ao, ep)) {
                 if (SM_Linker_deferMsg_(ao, &ep->queue, tx)) {
+                    /* Stamp the sequential-defer history so a later
+                     * busy-window defer keeps its seniority. */
+                    ((SM_Link_Evt *)tx)->deferred = 1U;
                     (void)SM_Linker_recallMsg_(ao,
                                                &ao->genericDeferMsgQueue);
                 } else {
@@ -209,7 +221,8 @@ static SM_RetState SM_Linker_transIdle_(SM_Hsm * const me, SST_Evt const * const
 }
 
 static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
-                                        SST_Evt const * const e) {
+                                        SST_Evt const * const e)
+{
     SM_Linker *ao = container_of(me, SM_Linker, hsm);
     switch (e->sig) {
         case SM_LINK_TRAN_DONE_SIG: {
@@ -226,8 +239,18 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
             return _SM_TRAN(&SM_Linker_transIdle);
         }
         case SM_LINK_TRAN_MSG_SIG: {
-            SM_ALLEGE(SM_Linker_deferMsg_(ao, &ao->genericDeferMsgQueue,
-                                  SST_EVT_DOWNCAST(SM_Link_Evt, e)));
+            SM_Link_Evt const *tx = SST_EVT_DOWNCAST(SM_Link_Evt, e);
+            /* Retries, sequential-defer history and ACKs keep their
+             * seniority at the generic queue's pop end; anything else
+             * queues FIFO. */
+            if (SM_LinkMsg_isInRetry(tx) || tx->deferred != 0U ||
+                SM_LinkMsg_isAckMsg(tx)) {
+                SM_ALLEGE(SM_Linker_deferFront_(ao,
+                                          &ao->genericDeferMsgQueue, tx));
+            } else {
+                SM_ALLEGE(SM_Linker_deferMsg_(ao,
+                                          &ao->genericDeferMsgQueue, tx));
+            }
             return _SM_HANDLED();
         }
         default: {
@@ -241,6 +264,7 @@ void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg) {
     evt->msg = msg;
     evt->retryCtr = 0U;
     evt->retryLeft = SM_LINK_DEFAULT_RETRY_LIFE;
+    evt->deferred = 0U;
 }
 
 void SM_Linker_ctor(SM_Linker *me, SST_Evt const **deferSto, size_t deferSize,

@@ -18,9 +18,9 @@ typedef struct SM_Linker SM_Linker;
 struct SM_Linker {
     SST_Task super;
     SM_Hsm hsm;
-    SST_EQueue genericDeferMsgQueue;
     uint8_t seqIter;
     uint8_t ackIDIter; /* Reserved for application-side TransferID allocation. */
+    SST_EQueue genericDeferMsgQueue;
     SM_LinkPendingTable pendingTbl;
     SM_LinkDeferTable deferTbl;
 };
