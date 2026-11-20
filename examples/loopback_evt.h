@@ -1,0 +1,12 @@
+/* SPDX-License-Identifier: WTFPL */
+#ifndef SM_LINK_LOOPBACK_EVT_H_
+#define SM_LINK_LOOPBACK_EVT_H_
+
+enum {
+    SM_LINK_TRAN_MSG_SIG = 64,
+    SM_LINK_TRAN_DONE_SIG,
+    SM_LINK_RECV_FRAME_SIG,
+    SM_LINK_RETRY_TIMEOUT_SIG
+};
+
+#endif

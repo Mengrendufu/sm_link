@@ -1,0 +1,18 @@
+# build directories
+build*/
+bin*/
+
+# editor/lsp cache
+.cache/
+
+# C artifacts
+*.o
+*.obj
+*.lib
+*.a
+*.exe
+*.out
+*.pdb
+*.ilk
+*.map
+*.exp

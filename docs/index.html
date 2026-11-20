@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="通过寻址、帧拆解与交互时序理解 MAVLink 通信。不连接真实设备，不替 sm_link 选择适配方案。">
+<title>MAVLink 通信图解 · sm_link 研究笔记</title>
+<style>
+:root{--paper:#f5f2e9;--white:#fffdf7;--ink:#192d38;--muted:#5d6a70;--line:#d4d7ca;--orange:#b74b2c;--green:#246959;--blue:#315e86;--soft:#e9eee5;--red:#ad3535;--mono:"Cascadia Code","SFMono-Regular",Consolas,monospace;--body:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;--display:"Palatino Linotype","Noto Serif CJK SC","Songti SC",serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:85px}body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.85 var(--body);background-image:linear-gradient(#d9dcc23d 1px,transparent 1px);background-size:100% 30px}button,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button:disabled{cursor:default;opacity:.48}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:4px}a{color:var(--orange);text-underline-offset:4px}p{margin:0 0 14px}h1,h2,h3{line-height:1.35;margin:0 0 14px}h1,h2{font-family:var(--display)}h1{font-size:clamp(36px,5.2vw,65px);font-weight:700;letter-spacing:-1.5px}h2{font-size:clamp(27px,3.2vw,39px)}h3{font-size:18px}code{font:13px/1.7 var(--mono);background:#e9eade;padding:2px 5px;border-radius:3px;overflow-wrap:anywhere}strong{font-weight:700}.muted{color:var(--muted)}.small{font-size:13px}.orange{color:var(--orange)}.green{color:var(--green)}.source{font-size:12px;white-space:nowrap}
+.topbar{position:sticky;top:0;z-index:10;background:#f5f2e9f5;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}.topbar-inner{max-width:1240px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 24px}.brand{font:700 14px var(--mono);letter-spacing:1px}.brand span{color:var(--orange)}nav{display:flex;gap:19px;font-size:13px;flex-wrap:wrap}nav a{color:var(--ink);text-decoration:none}nav a:hover{color:var(--orange)}
+main{max-width:1240px;padding:58px 24px 72px;margin:auto}.eyebrow{font:12px var(--mono);letter-spacing:2px;color:var(--orange);margin-bottom:18px}.hero{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:48px;align-items:end}.hero-lead{font-size:18px;color:var(--muted);max-width:790px;margin-top:22px}.hero-note{padding:20px 0 0;border-top:2px solid var(--orange)}.hero-note b{display:block;font:44px/1 var(--display);margin-bottom:9px}.hero-note div{padding-bottom:18px}.scope{margin-top:29px;padding:13px 17px;border:1px solid var(--line);border-left:4px solid var(--orange);background:var(--white);font-size:14px}
+section{margin-top:70px}.section-head{display:flex;align-items:baseline;justify-content:space-between;gap:20px;margin-bottom:22px}.kicker{font:12px var(--mono);letter-spacing:1px;color:var(--orange);margin-bottom:10px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.three{grid-template-columns:repeat(3,minmax(0,1fr))}.panel{background:var(--white);border:1px solid var(--line);padding:25px;min-width:0}.panel-top{border-top:3px solid var(--ink)}.tag{display:inline-block;padding:2px 8px;border:1px solid var(--line);font:11px/1.8 var(--mono);color:var(--muted);margin-bottom:13px}.callout{margin-top:20px;padding:16px 20px;background:var(--soft);border-left:4px solid var(--green)}.caution{background:#f2e7d7;border-color:var(--orange)}.rule{font-family:var(--display);font-size:23px}.btn{background:var(--white);border:1px solid var(--line);padding:10px 14px;color:var(--ink);font-size:14px;line-height:1.5;border-radius:3px}.btn:hover{border-color:var(--orange)}.btn[aria-pressed=true]{background:var(--ink);color:var(--white);border-color:var(--ink)}.primary{background:var(--orange);color:white;border-color:var(--orange)}.primary:hover{background:#953b22}.controls{display:flex;flex-wrap:wrap;gap:9px;align-items:center}.body-copy{max-width:870px}.wide-scroll{overflow:auto}.table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}.table th,.table td{padding:13px 11px;border-bottom:1px solid var(--line);vertical-align:top}.table th{font:12px var(--mono);color:var(--muted)}
+.layers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.layer{background:var(--white);border:1px solid var(--line);padding:20px;text-align:left;color:var(--ink);min-width:0}.layer span{font:11px var(--mono);color:var(--orange)}.layer strong{display:block;margin:9px 0 5px}.layer small{color:var(--muted)}.layer[aria-pressed=true]{box-shadow:inset 0 -4px 0 var(--orange);border-color:var(--orange)}.layer-detail{margin-top:15px;background:var(--ink);color:#eef1e9;padding:22px;min-height:128px}.layer-detail p{margin:0}.layer-detail strong{color:#f6bb8c}
+.address-grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;margin-top:22px}.address-stage{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;align-items:stretch;padding:24px;background:linear-gradient(110deg,#e7ece3,#f4f1e6);border:1px solid var(--line)}.source-node{grid-column:1/-1;text-align:center;padding:13px;background:var(--ink);color:white}.address-node{padding:18px 12px;border:1px dashed #abb5a5;background:var(--white);text-align:center;transition:border-color .18s,background .18s}.address-node strong{display:block}.address-node code{font-size:16px}.address-node.active{border:2px solid var(--green);background:#e4f0e6}.address-node small{display:block;color:var(--muted);margin-top:7px}.address-caption{grid-column:1/-1;font-size:12px;color:var(--muted);margin:0;text-align:center}.address-info{padding:23px;background:var(--white);border:1px solid var(--line)}.address-info pre{margin:12px 0;font:13px/1.85 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}.field-label{font-size:12px;color:var(--muted);display:block}
+.frame-toolbar{display:flex;gap:20px;flex-wrap:wrap;align-items:center;margin-bottom:20px}.frame-toolbar input[type=number]{width:86px;background:var(--white);border:1px solid var(--line);padding:6px 8px;color:var(--ink);font-family:var(--mono)}.frame-toolbar label{font-size:14px}.frame-toolbar input[type=checkbox]{accent-color:var(--orange);width:17px;height:17px;vertical-align:middle;margin-right:7px}.packet{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.byte{background:#ebeee3;color:var(--ink);border:1px solid #bcc8b5;padding:11px 8px;text-align:left;min-width:0;border-radius:2px}.byte strong{display:block;font:13px var(--mono);margin:5px 0}.byte small{font:11px var(--mono);color:var(--muted)}.byte[aria-pressed=true]{outline:2px solid var(--orange);outline-offset:1px}.byte[data-field=payload]{grid-column:span 3;background:#f2e2c6}.byte[data-field=crc]{background:#dbe8ed}.byte[data-field=signature]{grid-column:span 3;background:#e6e1ef}.byte[hidden]{display:none}.field-detail{padding:19px 0 0;min-height:110px}.hex{display:block;background:var(--ink);color:#f6e6c7;font:14px/2 var(--mono);padding:17px;overflow-wrap:anywhere;white-space:normal}.frame-stats{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:17px 0 8px}.frame-stats strong{font-family:var(--mono)}.payload-note{font-size:13px;margin-top:15px;color:var(--muted)}.error{color:var(--red)}
+.scenario-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:17px}.scenario-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:20px}.sequence-panel{background:var(--white);border:1px solid var(--line);min-width:0}.seq-scroll{overflow-x:auto}.sequence{display:block;width:100%;min-width:570px}.sequence text{font-family:var(--body);fill:var(--ink)}.sequence .mono{font-family:var(--mono)}.sequence .lifeline{stroke:#b8c1b7;stroke-width:1;stroke-dasharray:4 5}.sequence .pending{opacity:.24}.sequence .active-row{fill:#eef0df}.sequence .step-label{font-size:12px}.sequence .packet-line{stroke:var(--green);stroke-width:2}.sequence .lost-line{stroke:var(--red);stroke-width:2;stroke-dasharray:5 5}.sequence .local-box{fill:#eee8dc;stroke:#b7b2a3}.sequence .loss-mark{fill:var(--red);font-size:20px;font-weight:700}.scenario-side{background:var(--ink);color:#eff0e6;padding:24px;align-self:start}.scenario-side h3{color:#f5bb8a}.scenario-side code{background:#30434c;color:#f4e5cd}.state-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:19px 0}.state-pair div{background:#2b404b;padding:11px;min-width:0}.state-pair small{display:block;font:11px var(--mono);color:#c1ccc4}.state-pair strong{display:block;font-size:13px;margin-top:5px}.step-detail{font-size:14px;min-height:143px}.step-note{border-top:1px solid #5b6a6c;padding-top:14px;font-size:12px;color:#d3dbd5}.step-count{font:12px var(--mono);color:#d4ddcf;display:block;margin:13px 0}.seq-caption{padding:12px 20px;font-size:12px;color:var(--muted);border-top:1px solid var(--line)}.source-list{padding-left:20px;font-size:14px}.source-list li{margin:8px 0;overflow-wrap:anywhere}.source-list code{font-size:12px}details{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}summary{cursor:pointer;color:var(--orange);font-weight:700}footer{margin-top:58px;border-top:2px solid var(--ink);padding-top:20px;color:var(--muted);font-size:13px}.hero{animation:appear .55s ease-out both}@keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:960px){.hero{grid-template-columns:1fr;gap:18px}.hero-note{display:flex;gap:35px}.hero-note b{font-size:30px}.layers{grid-template-columns:1fr 1fr}.address-grid{grid-template-columns:1fr}.scenario-layout{grid-template-columns:1fr}.step-detail{min-height:0}.three{grid-template-columns:1fr 1fr}}
+@media(max-width:620px){main{padding:32px 16px 45px}.topbar-inner{padding:11px 16px;align-items:flex-start;flex-direction:column;gap:8px}.topbar{position:relative}nav{gap:13px}h1{letter-spacing:-.7px}.hero-lead{font-size:16px}.hero-note{gap:20px;justify-content:space-between}.hero-note b{font-size:26px}.hero-note div{font-size:11px}.grid,.three,.layers{grid-template-columns:1fr}.panel{padding:18px}.section-head{display:block}.address-stage{grid-template-columns:1fr;padding:15px}.source-node,.address-caption{grid-column:1}.address-node{padding:12px}.packet{grid-template-columns:repeat(3,minmax(0,1fr))}.byte[data-field=payload],.byte[data-field=signature]{grid-column:span 3}.section-head .source{display:block;margin-top:8px}.frame-toolbar{gap:12px}.scenario-side{padding:20px}.table th,.table td{padding:10px 8px}.table{min-width:500px}section{margin-top:48px}.scope{font-size:13px}.rule{font-size:20px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero{animation:none}.address-node{transition:none}}
+@media print{.topbar,.controls,.scenario-tabs,.frame-toolbar{display:none}body{background:white;color:black}main{max-width:none;padding:0}.hero{animation:none}.scenario-layout{display:block}.panel,.callout,.address-info{break-inside:avoid}.scenario-side{background:#eee;color:black}.scenario-side h3{color:black}.step-note{color:black}.sequence{min-width:0}.pending{opacity:1!important}section{margin-top:25px}a{color:black}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="topbar-inner"><div class="brand">sm_link <span>/</span> RESEARCH NOTE 01</div><nav aria-label="页内导航"><a href="#layers">分层</a><a href="#address">寻址</a><a href="#packet">帧格式</a><a href="#flows">通信时序</a><a href="#services">微服务</a><a href="#sources">来源</a></nav></div></header>
+<main>
+<div class="hero">
+<div><div class="eyebrow">MAVLINK / MESSAGES, NOT JUST BYTES</div><h1>一帧消息怎么走，<br>一次交互怎么结束。</h1><p class="hero-lead">MAVLink 是面向资源受限设备的轻量消息协议。它定义消息如何装进包，也定义若干更高层的交互流程；“发出字节”“对端收到”“业务完成”不是同一个边界。<a class="source" href="#s-overview">[1]</a></p></div>
+<aside class="hero-note" aria-label="MAVLink 2 主要尺寸"><div><b>255<span class="small"> B</span></b>最大载荷</div><div><b>24<span class="small"> bit</span></b>消息 ID</div><div><b>13<span class="small"> B</span></b>可选签名块</div></aside>
+</div>
+<div class="scope"><strong>范围声明：</strong>本页只解释 MAVLink 的通信机制。不为 <code>sm_link</code> 决定适配形态、AO 粒度、传输实现或兼容范围。所有操作仅更新本页演示，不连接设备、不发送实际指令。</div>
+
+<section id="layers">
+<div class="section-head"><div><div class="kicker">01 / 从字节到业务</div><h2>不要把传输、消息、交互混成一层。</h2></div><a class="source" href="#s-services">依据 [2]</a></div>
+<p class="body-copy muted">下面是为了阅读而划分的视图，不是官方强制的软件模块结构。点击一层，查看它解决什么问题。</p>
+<div class="layers" role="group" aria-label="查看通信层次">
+<button class="layer" data-layer="transport" aria-pressed="false"><span>01 · CARRIER</span><strong>传输通道</strong><small>串口 / UDP / TCP …</small></button>
+<button class="layer" data-layer="packet" aria-pressed="true"><span>02 · PACKET</span><strong>帧与消息</strong><small>长度 / 源 ID / 消息 ID / CRC</small></button>
+<button class="layer" data-layer="service" aria-pressed="false"><span>03 · MICROservice</span><strong>交互协议</strong><small>心跳 / 命令 / 参数 / 任务</small></button>
+<button class="layer" data-layer="business" aria-pressed="false"><span>04 · APPLICATION</span><strong>实际业务</strong><small>是否支持、允许、执行成功</small></button>
+</div>
+<div class="layer-detail" id="layer-detail" aria-live="polite"></div>
+</section>
+
+<section id="address">
+<div class="section-head"><div><div class="kicker">02 / WHO → WHOM</div><h2>包头标识发送者，目标通常在载荷里。</h2></div><a class="source" href="#s-routing">依据 [3]</a></div>
+<p class="body-copy">一个端点由 <code>system ID + component ID</code> 标识。system ID 在网络内唯一，component ID 在该系统内唯一；源 ID 取值为 1–255。下面所有 ID 都是演示选择。</p>
+<div class="controls" role="group" aria-label="选择寻址方式">
+<button class="btn" data-address="broadcast" aria-pressed="true">广播：无目标字段</button><button class="btn" data-address="system" aria-pressed="false">目标：整个系统 1</button><button class="btn" data-address="autopilot" aria-pressed="false">目标：飞控 1 / 1</button><button class="btn" data-address="camera" aria-pressed="false">目标：相机 1 / 100</button>
+</div>
+<div class="address-grid">
+<div class="address-stage">
+<div class="source-node"><strong>地面站 GCS</strong>　<code>sysid=255 · compid=190</code><br><span class="small">此处是发送端；包头的源 ID 始终不变。</span></div>
+<div class="address-node active" data-endpoint="autopilot"><strong>飞控 A</strong><code>1 / 1</code><small>系统 1 · 组件 1</small></div>
+<div class="address-node active" data-endpoint="camera"><strong>相机 A</strong><code>1 / 100</code><small>系统 1 · 组件 100</small></div>
+<div class="address-node active" data-endpoint="other"><strong>飞控 B</strong><code>2 / 1</code><small>系统 2 · 组件 1</small></div>
+<p class="address-caption">绿色框仅表示逻辑目标集合，不表示消息一定已送达。真实转发还取决于接口和已学习的路由。</p>
+</div>
+<div class="address-info" aria-live="polite"><span class="field-label">HEADER · SOURCE</span><pre>sysid = 255
+compid = 190</pre><span class="field-label">PAYLOAD · OPTIONAL TARGET</span><pre id="address-fields"></pre><p id="address-explain" class="small"></p></div>
+</div>
+<div class="callout"><strong>消息不是都有目标地址。</strong><code>HEARTBEAT</code> 没有 target 字段，是广播消息。支持寻址的消息可使用 <code>target_system</code> / <code>target_component</code>；零值表示相应广播范围，组件目标需要系统目标。</div>
+</section>
+
+<section id="packet">
+<div class="section-head"><div><div class="kicker">03 / ON THE WIRE</div><h2>拆开一帧 MAVLink 2。</h2></div><a class="source" href="#s-serialization">依据 [4]</a></div>
+<p class="body-copy muted">示例是飞控 <code>1 / 1</code> 发出的 <code>HEARTBEAT (msgid=0)</code>。载荷 9 字节，CRC_EXTRA=50。修改 seq 可观察 CRC 变化；点击字段查看含义。</p>
+<div class="panel panel-top">
+<div class="frame-toolbar"><label for="seq-input">包头 seq <input id="seq-input" type="number" value="42" min="0" max="255" step="1"></label><label><input id="signed-input" type="checkbox">显示可选签名结构</label><span id="seq-error" class="small error" aria-live="polite"></span></div>
+<div class="packet" role="group" aria-label="选择 MAVLink 2 帧字段">
+<button class="byte" data-field="magic" aria-pressed="false"><small>OFFSET 0 · 1 B</small><strong>STX</strong><span>FD</span></button>
+<button class="byte" data-field="length" aria-pressed="false"><small>1 · 1 B</small><strong>LEN</strong><span>09</span></button>
+<button class="byte" data-field="flags" aria-pressed="false"><small>2–3 · 2 B</small><strong>FLAGS</strong><span id="flag-bytes">00 00</span></button>
+<button class="byte" data-field="seq" aria-pressed="false"><small>4 · 1 B</small><strong>SEQ</strong><span id="seq-byte">2A</span></button>
+<button class="byte" data-field="source" aria-pressed="false"><small>5–6 · 2 B</small><strong>SOURCE</strong><span>01 01</span></button>
+<button class="byte" data-field="msgid" aria-pressed="false"><small>7–9 · 3 B</small><strong>MSG ID</strong><span>00 00 00</span></button>
+<button class="byte" data-field="payload" aria-pressed="false"><small>10–18 · 9 B</small><strong>PAYLOAD</strong><span>HEARTBEAT</span></button>
+<button class="byte" data-field="crc" aria-pressed="true"><small>19–20 · 2 B</small><strong>CRC</strong><span id="crc-bytes"></span></button>
+<button class="byte" data-field="signature" aria-pressed="false" hidden><small>21–33 · 13 B</small><strong>SIGNATURE</strong><span>link ID + timestamp + signature</span></button>
+</div>
+<div class="field-detail" id="field-detail" aria-live="polite"></div>
+<div class="frame-stats"><strong id="frame-size">21 B</strong><span class="small muted" id="frame-label">真实序列化示例 · 无签名</span></div>
+<code class="hex" id="frame-hex"></code>
+<p class="payload-note">示例载荷按线上顺序为：custom_mode=0、type=2、autopilot=12、base_mode=0、system_status=3、mavlink_version=3。最后这个 <code>3</code> 是 HEARTBEAT 载荷的历史版本字段，不是帧起始字节所区分的 MAVLink 1 / 2。<a href="#s-heartbeat-header">[5]</a></p>
+</div>
+<div class="grid" style="margin-top:18px">
+<div class="panel"><h3>长度、CRC、定义共同约束解析</h3><p>多字节字段采用 little-endian；基础载荷字段按规定重排，不能把任意本机 struct 内存直接当作线格式。CRC-16/MCRF4XX 覆盖包头（不含 STX）和载荷，并加入该消息的 CRC_EXTRA。</p><p class="small muted">CRC_EXTRA 不作为独立字节附在帧中；它帮助发现消息定义不匹配，不是接收确认，也不是安全认证。</p></div>
+<div class="panel"><h3>MAVLink 1 与 2 的主要差异</h3><div class="wide-scroll"><table class="table"><thead><tr><th></th><th>V1</th><th>V2</th></tr></thead><tbody><tr><td>起始字节</td><td>FE</td><td>FD</td></tr><tr><td>包头 / 消息 ID</td><td>6 B / 8 bit</td><td>10 B / 24 bit</td></tr><tr><td>总长，载荷为 N</td><td>8 + N</td><td>12 + N；签名时再 +13</td></tr><tr><td>扩展能力</td><td>固定载荷长度</td><td>尾零裁剪、扩展字段、可选签名</td></tr></tbody></table></div></div>
+</div>
+<div class="callout caution"><strong>V2 的尾零裁剪不是压缩整个消息。</strong>只裁去序列化载荷末尾的零字节；已有载荷的首字节不会被裁去。签名提供认证与相关重放防护，不加密载荷。未知 incompatibility flag 必须拒绝，compatibility flag 则允许忽略。<a class="source" href="#s-signing">[6]</a></div>
+</section>
+
+<section id="flows">
+<div class="section-head"><div><div class="kicker">04 / STEP THROUGH THE CONVERSATION</div><h2>同样的包，不同的交互语义。</h2></div><a class="source" href="#s-command">依据 [7]–[10]</a></div>
+<p class="body-copy muted">选择场景，逐步推进。状态标签只是阅读辅助，不是官方 HSM，也不是对 sm_link 实现形态的决定。超时跳转由按钮模拟，不使用真实定时器。</p>
+<div class="scenario-tabs" role="group" aria-label="选择通信场景">
+<button class="btn" data-scenario="telemetry" aria-pressed="true">01 遥测流</button><button class="btn" data-scenario="heartbeat" aria-pressed="false">02 心跳与失联</button><button class="btn" data-scenario="command" aria-pressed="false">03 命令确认</button><button class="btn" data-scenario="retry" aria-pressed="false">04 ACK 丢失与重试</button><button class="btn" data-scenario="long" aria-pressed="false">05 长命令进度</button><button class="btn" data-scenario="mission" aria-pressed="false">06 任务上传</button>
+</div>
+<div class="scenario-layout">
+<div class="sequence-panel"><div class="seq-scroll"><svg id="sequence" class="sequence" role="img" aria-label="通信时序图"></svg></div><div class="seq-caption">横向是通信方向，纵向是先后关系，不按真实时间比例绘制。窄屏可在图内横向滚动。</div></div>
+<aside class="scenario-side"><span class="tag" style="color:#e3e8dc;border-color:#69796f">INTERACTION LAB · 仅本地演示</span><h3 id="scenario-title"></h3><p id="scenario-intro" class="small"></p><div class="state-pair"><div><small>GCS · 255 / 190</small><strong id="gcs-state"></strong></div><div><small>VEHICLE · 1 / 1</small><strong id="vehicle-state"></strong></div></div><div class="step-detail" id="step-detail" aria-live="polite"></div><div class="controls"><button class="btn primary" id="step-next">下一步</button><button class="btn" id="step-reset">重置</button></div><span class="step-count" id="step-count"></span><div class="step-note" id="scenario-note"></div></aside>
+</div>
+<div class="callout caution"><strong>特别注意 ACCEPTED 的上下文。</strong>普通短命令的 ACCEPTED 表示命令有效、飞控接受并将尝试执行，不等于物理目标已经达成。按长操作协议反馈时，IN_PROGRESS 后还需要一个最终结果。不能把所有 ACK 都解释成“整件事已完成”。<a class="source" href="#s-command">[7]</a></div>
+</section>
+
+<section id="services">
+<div class="section-head"><div><div class="kicker">05 / MESSAGE ≠ TRANSACTION</div><h2>可靠性与完成条件，由具体服务定义。</h2></div><a class="source" href="#s-services">依据 [2]、[7]–[10]</a></div>
+<div class="wide-scroll panel"><table class="table"><thead><tr><th>用途</th><th>典型消息流</th><th>如何理解结果</th></tr></thead><tbody>
+<tr><td>遥测</td><td><code>ATTITUDE</code> 等周期发布</td><td>通常不逐包确认；包头 seq 的间隙可辅助估算丢包，但不会自动重传。</td></tr>
+<tr><td>发现 / 存活</td><td>周期 <code>HEARTBEAT</code> 广播</td><td>按接收间隔推断连通；周期与失联阈值由系统按通道确定。</td></tr>
+<tr><td>命令</td><td><code>COMMAND_LONG / COMMAND_INT → COMMAND_ACK</code></td><td>匹配命令及通信端点，检查 result；未确认时按策略重试，长操作另有进度语义。</td></tr>
+<tr><td>参数写入</td><td><code>PARAM_SET → PARAM_VALUE</code></td><td>返回当前值，即使写入失败也应返回；调用方需检查值，不是只看收到消息。</td></tr>
+<tr><td>任务上传</td><td><code>MISSION_COUNT → REQUEST_INT / ITEM_INT → MISSION_ACK</code></td><td>按任务项请求与传输，再检查任务协议结果；上传完成不是任务执行完成。</td></tr>
+</tbody></table></div>
+<div class="grid" style="margin-top:18px">
+<div class="panel"><h3>msgid 和 command 是两套编号</h3><p><code>COMMAND_LONG</code> 的包头消息 ID 是 <code>76</code>，而它的载荷里还包含一个 <code>MAV_CMD</code> 命令编号。<code>COMMAND_INT</code> 为消息 75，<code>COMMAND_ACK</code> 为消息 77。</p><p class="small muted">COMMAND_LONG 可承载 7 个 float 参数；COMMAND_INT 对位置相关参数提供明确坐标系及缩放整数表达，不能理解成“长包 / 短包”二选一。</p></div>
+<div class="panel"><h3>消息定义决定载荷如何解释</h3><p>双方需要一致或兼容的消息定义 / dialect。官方 C 库由定义生成消息打包与解析接口；同一传输通道上的帧可承载不同消息及服务。</p><p class="small muted">包头 seq 是发送序列，不是命令事务 ID；COMMAND_ACK 的匹配不能仅拿 seq 对号。演示仅安排一个待确认命令，避免掩盖并发匹配问题。<a href="#s-c">[11]</a></p></div>
+</div>
+</section>
+
+<section>
+<div class="kicker">06 / 三个不能跨越的结论边界</div><h2>收到什么，就只能证明到哪一步。</h2>
+<div class="grid three">
+<div class="panel panel-top"><span class="tag">PACKET</span><h3>CRC 通过 ≠ 业务成功</h3><p class="muted">它验证传输内容及定义相关的校验，不证明接收者支持、允许或执行了该业务。</p></div>
+<div class="panel panel-top"><span class="tag">LIVENESS</span><h3>心跳可见 ≠ 会话握手</h3><p class="muted">心跳用于发现与存活推断，不是 TCP 式连接建立，也不是之后所有消息必达的保证。</p></div>
+<div class="panel panel-top"><span class="tag">RELIABILITY</span><h3>ACK / 重试 ≠ 恰好执行一次</h3><p class="muted">包序列不提供通用事务身份。重试后的副作用、重复处理和幂等要求，仍须按命令与实现明确。</p></div>
+</div>
+<div class="callout rule">先识别“当前消息属于什么交互”，<br>再判断“它究竟确认了什么”。</div>
+</section>
+
+<section id="sources">
+<div class="kicker">SOURCES / 官方资料与演示假设</div><h2>可追溯，而不是凭图猜协议。</h2>
+<p class="small muted">查证于 2026-11-14。编号对应正文。页面离线可用，以下官方资料与源码链接需联网。示例不涵盖全部 MAVLink 服务、完整路由算法、签名策略或所有故障分支。</p>
+<ol class="source-list">
+<li id="s-overview"><a href="https://mavlink.io/en/about/overview.html">Protocol Overview</a>：消息协议定位、包结构。</li>
+<li id="s-services"><a href="https://mavlink.io/en/services/">Microservices</a>：更高层交互协议与不同服务的可靠性语义。</li>
+<li id="s-routing"><a href="https://mavlink.io/en/guide/routing.html">Routing</a>：源 / 目标 ID、广播与跨接口转发。</li>
+<li id="s-serialization"><a href="https://mavlink.io/en/guide/serialization.html">Packet Serialization</a>：V1 / V2 字段、字段顺序、CRC_EXTRA、尾零裁剪。</li>
+<li id="s-heartbeat-header"><a href="https://mavlink.io/en/messages/minimal.html#HEARTBEAT">HEARTBEAT 定义</a>；<a href="https://github.com/mavlink/c_library_v2/blob/master/minimal/mavlink_msg_heartbeat.h">官方生成 C 头文件</a>：示例载荷布局、CRC_EXTRA=50、版本字段 3。</li>
+<li id="s-signing"><a href="https://mavlink.io/en/guide/message_signing.html">Message Signing</a>；<a href="https://mavlink.io/en/guide/mavlink_2.html">MAVLink 2</a>：可选签名、兼容标志、扩展能力。</li>
+<li id="s-command"><a href="https://mavlink.io/en/services/command.html">Command Protocol</a>；<a href="https://mavlink.io/en/messages/common.html#COMMAND_ACK">COMMAND_ACK</a>：确认、重试、长操作、命令匹配。普通 ACCEPTED 不等于物理动作完成。</li>
+<li id="s-heartbeat"><a href="https://mavlink.io/en/services/heartbeat.html">Heartbeat / Connection Protocol</a>：广播、发现、连接丢失推断。页面采用的 1 Hz / 5 秒仅为演示值，不是协议固定要求。</li>
+<li id="s-parameter"><a href="https://mavlink.io/en/services/parameter.html">Parameter Protocol</a>：PARAM_SET 后广播当前 PARAM_VALUE。</li>
+<li id="s-mission"><a href="https://mavlink.io/en/services/mission.html">Mission Protocol</a>：上传项请求、传输、MISSION_ACK。</li>
+<li id="s-c"><a href="https://mavlink.io/en/mavgen_c/">Using C MAVLink Libraries</a>；<a href="https://mavlink.io/en/messages/common.html">Common Message Set</a>：消息 ID、生成接口及参数定义。</li>
+</ol>
+</section>
+<footer><strong>sm_link / docs</strong> · MAVLink 通信研究页 · 单文件 HTML，零外部脚本与字体依赖。<br>交互为离线示意；签名只展示结构，不生成认证数据。此文不选择 sm_link 的架构或适配方案。</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const layerInfo={
+ transport:['传输通道提供承载，不自动等于业务可靠。','串口、UDP、TCP 等可以承载 MAVLink。即使底层发送完成，也不能据此推断对端业务已处理；接收侧还需解析包并交给对应消息 / 服务。'],
+ packet:['包说明“谁发送了哪类消息”。','包头标识发送者、消息类型和序列；载荷按定义解释，CRC 用于校验。目标字段不是统一放在所有包的包头里，也不是所有消息都有 ACK。'],
+ service:['服务说明“怎样进行一次交互”。','心跳、命令、参数与任务各有自己的消息序列、超时及完成判断。不能把 COMMAND_ACK 当作所有 MAVLink 消息的通用确认。'],
+ business:['业务决定“是否支持、是否允许、如何执行”。','收到有效命令不代表可以执行。接收者按实际能力、状态和权限给出结果；具体物理效果也不必在普通 ACCEPTED 返回时就已完成。']
+};
+function setLayer(name){
+ document.querySelectorAll('[data-layer]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.layer===name)));
+ const [title,text]=layerInfo[name];$('layer-detail').replaceChildren();
+ const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=text;$('layer-detail').append(h,p);
+}
+document.querySelectorAll('[data-layer]').forEach(b=>b.addEventListener('click',()=>setLayer(b.dataset.layer)));
+const addressInfo={
+ broadcast:[['autopilot','camera','other'],'（无 target 字段）','例如 HEARTBEAT：逻辑上向所有系统 / 组件广播。演示不把源端自身列为接收目标。'],
+ system:[['autopilot','camera'],'target_system = 1\ntarget_component = 0','对支持目标字段的消息：系统 1 内的组件为目标集合，不包含系统 2。是否适用还取决于该消息的具体定义。'],
+ autopilot:[['autopilot'],'target_system = 1\ntarget_component = 1','明确寻址到系统 1 的组件 1。包头仍然写发送者 255 / 190，不会被改成目标地址。'],
+ camera:[['camera'],'target_system = 1\ntarget_component = 100','明确寻址到系统 1 的组件 100。组件号不是通用类型推断的替代品，组件能力仍由消息语义识别。']
+};
+function setAddress(name){
+ const [active,fields,text]=addressInfo[name];
+ document.querySelectorAll('[data-address]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.address===name)));
+ document.querySelectorAll('[data-endpoint]').forEach(n=>n.classList.toggle('active',active.includes(n.dataset.endpoint)));
+ $('address-fields').textContent=fields;$('address-explain').textContent=text;
+}
+document.querySelectorAll('[data-address]').forEach(b=>b.addEventListener('click',()=>setAddress(b.dataset.address)));
+function crc16(bytes){
+ let crc=0xffff;
+ for(const byte of bytes){let t=byte^(crc&255);t^=(t<<4)&255;crc=((crc>>>8)^(t<<8)^(t<<3)^(t>>>4))&65535;}
+ return crc;
+}
+const hex=n=>n.toString(16).toUpperCase().padStart(2,'0');
+const frame={seq:42,signed:false,field:'crc'};
+const fieldInfo={
+ magic:['STX · 帧起始字节','MAVLink 2 使用 0xFD，MAVLink 1 使用 0xFE。它不参与本帧 CRC。这里没有 HDLC 式的 0x7D 转义规则。'],
+ length:['LEN · 线上载荷长度','只计载荷，不计包头、CRC 或签名。本例 HEARTBEAT 为 9 B；V2 可能因尾零裁剪而缩短线上载荷。'],
+ flags:['FLAGS · 兼容能力','两个独立字节：incompatibility flags 与 compatibility flags。签名将前者的 bit 0 置位；未知的不兼容能力不能直接忽略。'],
+ seq:['SEQ · 发送序列','8 bit，按发送序列递增并回绕。可用于观察丢包间隙；不是按消息类型独立编号，也不是命令事务 ID。这里仅让你手动修改示例值。'],
+ source:['SOURCE · 发送者','sysid=1、compid=1。它们标识发送这个包的组件；目标地址若存在，位于具体消息的载荷。'],
+ msgid:['MSG ID · 消息类型','V2 使用 24 bit，小端。此处 0 对应 HEARTBEAT；它决定载荷如何解码以及使用哪个 CRC_EXTRA。'],
+ payload:['PAYLOAD · 消息字段','本例字节为 00 00 00 00 02 0C 00 03 03。custom_mode 的 4 个字节在线上排在前面；字段布局遵守消息序列化规则。'],
+ crc:['CRC · 两字节校验','CRC-16/MCRF4XX，初值 0xFFFF。覆盖从 LEN 到载荷末尾，再加入 HEARTBEAT 的 CRC_EXTRA=50；结果低字节先发。签名不在 CRC 覆盖范围内。'],
+ signature:['SIGNATURE · 可选 13 B','由 link ID（1 B）、timestamp（6 B）、signature（6 B）组成。提供认证及相关重放保护，不加密。本页不实现签名生成或验签。']
+};
+function renderFrame(){
+ if(!frame.signed&&frame.field==='signature')frame.field='crc';
+ document.querySelectorAll('[data-field]').forEach(b=>{b.setAttribute('aria-pressed',String(b.dataset.field===frame.field));if(b.dataset.field==='signature')b.hidden=!frame.signed;});
+ const payload=[0,0,0,0,2,12,0,3,3],header=[9,frame.signed?1:0,0,frame.seq,1,1,0,0,0];
+ const crc=crc16([...header,...payload,50]),crcBytes=[crc&255,crc>>>8],packet=[253,...header,...payload,...crcBytes];
+ $('flag-bytes').textContent=frame.signed?'01 00':'00 00';$('seq-byte').textContent=hex(frame.seq);$('crc-bytes').textContent=crcBytes.map(hex).join(' ');
+ $('frame-size').textContent=(frame.signed?34:21)+' B';
+ $('frame-label').textContent=frame.signed?'结构示意 · 需另加 13 B 有效签名才构成完整签名帧':'真实序列化示例 · 无签名';
+ $('frame-hex').textContent=packet.map(hex).join(' ')+(frame.signed?'  [13 B SIGNATURE 未生成]':'');
+ const [title,text]=fieldInfo[frame.field],h=document.createElement('h3'),p=document.createElement('p');h.textContent=title;p.textContent=text;$('field-detail').replaceChildren(h,p);
+}
+$('seq-input').addEventListener('input',e=>{
+ const n=e.target.valueAsNumber,valid=Number.isInteger(n)&&n>=0&&n<=255;e.target.setAttribute('aria-invalid',String(!valid));$('seq-error').textContent=valid?'':'请输入 0–255 的整数；下方保留上次有效值。';
+ if(valid){frame.seq=n;renderFrame();}
+});
+$('signed-input').addEventListener('change',e=>{frame.signed=e.target.checked;renderFrame()});
+document.querySelectorAll('[data-field]').forEach(b=>b.addEventListener('click',()=>{frame.field=b.dataset.field;renderFrame()}));
+const scenarios={
+ telemetry:{
+  title:'遥测：持续发布，不逐包确认',intro:'飞控向地面站发送 ATTITUDE。演示同一可观察发送序列中丢失一个包，不把 seq 当成 ATTITUDE 专用计数。',
+  note:'普通遥测不自动获得 ACK / 重传。序列间隙只是一种观察依据；多接口、转发或重排时还需更谨慎地解释丢包。',
+  initial:['等待遥测','持续发布'],steps:[
+   {dir:'from',label:'ATTITUDE · header.seq=42',detail:'第一份姿态遥测到达。接收者校验并更新显示，不发 COMMAND_ACK。',states:['更新姿态','持续发布']},
+   {dir:'from',label:'ATTITUDE · header.seq=43',detail:'后续样本继续到达；发送端无需等待上一包的业务确认。',states:['更新姿态','持续发布']},
+   {dir:'lost-from',label:'ATTITUDE · header.seq=44（丢失）',detail:'本例让这个包在传输中丢失。接收侧没有收到它，不会凭空知道它的载荷。',states:['仍保留旧样本','持续发布']},
+   {dir:'from',label:'ATTITUDE · header.seq=45',detail:'观察到序列间隙，得知可能丢包。MAVLink 帧本身不会自动重发 seq=44；遥测通常直接使用更新样本。',states:['更新样本 / 记录间隙','持续发布']}
+  ]},
+ heartbeat:{
+  title:'心跳：发现与失联推断',intro:'双方周期广播 HEARTBEAT。这里用 1 Hz / 5 秒阈值帮助演示，绝非协议固定时限。',
+  note:'没有必需的“连接握手 ACK”。应根据实际通道设定周期与丢失阈值；恢复心跳只说明重新观察到该组件。',
+  initial:['尚未观察到远端','周期广播'],steps:[
+   {dir:'to',label:'HEARTBEAT · GCS 广播',detail:'地面站主动宣告自身存在，并非先向飞控请求连接。HEARTBEAT 中没有 target 字段。',states:['等待远端心跳','观察到 GCS']},
+   {dir:'from',label:'HEARTBEAT · 飞控广播',detail:'地面站识别源 1 / 1 及其类型等信息，开始按本地策略跟踪存活。',states:['远端可见','周期广播']},
+   {dir:'local',label:'演示：5 秒未再收到心跳',detail:'将演示时钟跳到本地失联阈值。推断的是通信可见性，不是证明飞控断电或已经故障。',states:['远端超时 / 不可见','实际状态未知']},
+   {dir:'from',label:'HEARTBEAT · 再次到达',detail:'本地重新观察到远端心跳，更新可见性。是否恢复某项业务由该业务自行决定。',states:['远端重新可见','周期广播']}
+  ]},
+ command:{
+  title:'命令：请求与确认是一个交互',intro:'以 MAV_CMD_SET_MESSAGE_INTERVAL（511）为例，请求调整消息输出间隔。COMMAND_LONG 的消息 ID 是 76，载荷 command 才是 511。',
+  note:'短命令 ACCEPTED 表示接受并将尝试执行，不保证所有后续遥测都已经到达。拒绝、失败等结果必须另行检查；图中只走接受分支。',
+  initial:['尚未提交请求','等待命令'],steps:[
+   {dir:'to',label:'COMMAND_LONG · command=511',detail:'target_system=1、target_component=1；首次 confirmation=0。发送者开始等待匹配的 COMMAND_ACK。',states:['等待命令确认','检查请求']},
+   {dir:'from',label:'COMMAND_ACK · ACCEPTED',detail:'检查 ACK 对应的命令与通信端点，并解释 result。这里确认接受请求，不是一次物理动作或整个消息流已经完成。',states:['已确认接受','尝试应用设置']},
+   {dir:'from',label:'ATTITUDE · 后续遥测',detail:'遥测仍是独立的消息流。是否满足所请求频率，需要实际观察；它不与 COMMAND_ACK 合并成一个底层包确认。',states:['接收 / 观察遥测','持续发布']}
+  ]},
+ retry:{
+  title:'ACK 丢失：确认等待与重试',intro:'本例首个请求已到达，但其 ACK 丢失。随后只演示一次重试和成功确认；不规定重试时长或次数。',
+  note:'COMMAND_LONG 重试增加 confirmation，不能把它当作通用事务 ID 或“恰好执行一次”的保证。重复副作用需要按具体命令与实现处理。',
+  initial:['准备请求','等待命令'],steps:[
+   {dir:'to',label:'COMMAND_LONG · confirmation=0',detail:'地面站提交请求。接收端可能已经处理它，即使地面站随后没收到确认。',states:['等待 ACK','已收到请求']},
+   {dir:'lost-from',label:'COMMAND_ACK · ACCEPTED（丢失）',detail:'ACK 在返回途中丢失。地面站不能据此区分“请求丢失”和“仅 ACK 丢失”。',states:['仍等待 ACK','已经响应']},
+   {dir:'local',label:'本地 ACK 等待超时',detail:'本例进入允许重试的分支。超时时间和最大尝试次数由实现及链路策略确定，不是图中的纵向距离。',states:['准备重试','等待请求']},
+   {dir:'to',label:'COMMAND_LONG · confirmation=1',detail:'重新发送命令。包头 seq 会按其发送序列前进；这里不假设对端自动消除了所有重复业务副作用。',states:['再次等待 ACK','再次收到请求']},
+   {dir:'from',label:'COMMAND_ACK · ACCEPTED',detail:'这次匹配的确认成功到达，结束本例的确认等待。若始终无响应，实际实现仍必须处理最终失败。',states:['已确认接受','已经响应']}
+  ]},
+ long:{
+  title:'长命令：接收、进度、最终结果',intro:'假设一个命令被接收端作为长操作实现。IN_PROGRESS 的意义不是拒绝，也不是最终成功。',
+  note:'收到 IN_PROGRESS 后应改用更长的进度 / 完成等待，不能继续按初始 ACK 丢失盲目重发。若进度 / 完成等待超时，官方流程要求终止等待并按需告知用户。',
+  initial:['准备长命令','等待命令'],steps:[
+   {dir:'to',label:'COMMAND_LONG · 长操作请求',detail:'此处不绑定某个飞控一定支持的命令，只演示官方长操作反馈流程。',states:['等待首次确认','开始长操作']},
+   {dir:'from',label:'COMMAND_ACK · IN_PROGRESS 20%',detail:'接收端已确认收到且正在处理。发送者切换到进度 / 结果等待，不能当作需要立即重发的未确认命令。',states:['等待进度 / 最终结果','执行中 20%']},
+   {dir:'from',label:'COMMAND_ACK · IN_PROGRESS 70%',detail:'再次报告进度。进度广播频率由系统确定；不知道百分比时也可按协议表达未提供进度。',states:['等待最终结果','执行中 70%']},
+   {dir:'from',label:'COMMAND_ACK · 最终 ACCEPTED',detail:'在本例长操作上下文中，这是 IN_PROGRESS 之后的最终成功结果。最终也可能报告 FAILED 或 CANCELLED。',states:['本次长操作报告成功','本次操作结束']}
+  ]},
+ mission:{
+  title:'任务上传：按项请求，再确认整体',intro:'示例上传 2 个任务项。此处 item.seq 是任务项序号，不是包头的 8 bit seq。',
+  note:'MISSION_ACK 使用任务协议的结果枚举，不是 COMMAND_ACK。上传被接受也不代表任务已经开始或执行完毕；真实协议还需处理超时、重传和错误。',
+  initial:['准备上传 2 项','等待上传'],steps:[
+   {dir:'to',label:'MISSION_COUNT · count=2',detail:'地面站声明待上传项目数量，并等待飞控请求项目。',states:['等待项请求','准备接收']},
+   {dir:'from',label:'MISSION_REQUEST_INT · item.seq=0',detail:'接收端请求第 0 项。不是地面站无确认地把整份任务任意倾倒到链路上。',states:['准备第 0 项','等待第 0 项']},
+   {dir:'to',label:'MISSION_ITEM_INT · item.seq=0',detail:'地面站发送被请求的项目。具体命令及参数按任务项消息定义编码。',states:['等待下一项请求','接收第 0 项']},
+   {dir:'from',label:'MISSION_REQUEST_INT · item.seq=1',detail:'接收端继续请求第 1 项。',states:['准备第 1 项','等待第 1 项']},
+   {dir:'to',label:'MISSION_ITEM_INT · item.seq=1',detail:'地面站发送最后一项，仍需要等待整体上传结果。',states:['等待任务 ACK','检查完整上传']},
+   {dir:'from',label:'MISSION_ACK · MAV_MISSION_ACCEPTED',detail:'本例上传协议成功结束。它确认的是任务上传，不是飞行任务已执行完成。',states:['上传已接受','保存的任务可用']}
+  ]}
+};
+let scenario='telemetry',step=0;
+const svgNS='http://www.w3.org/2000/svg';
+function svgElement(tag,attributes={},text){
+ const e=document.createElementNS(svgNS,tag);for(const [key,value]of Object.entries(attributes))e.setAttribute(key,String(value));if(text!==undefined)e.textContent=text;return e;
+}
+function renderSequence(){
+ const data=scenarios[scenario],svg=$('sequence'),height=115+data.steps.length*88;svg.replaceChildren();svg.setAttribute('viewBox',`0 0 640 ${height}`);svg.setAttribute('aria-label',data.title+'，已推进 '+step+' 步');
+ const defs=svgElement('defs');
+ for(const [id,color]of [['arrow-ok','#246959'],['arrow-lost','#ad3535']]){
+  const marker=svgElement('marker',{id,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'});marker.append(svgElement('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:color}));defs.append(marker);
+ }
+ svg.append(defs);
+ for(const [x,title,sub]of [[115,'地面站 GCS','255 / 190'],[525,'飞控','1 / 1']]){
+  svg.append(svgElement('rect',{x:x-89,y:15,width:178,height:53,fill:'#192d38',rx:3}));
+  const t=svgElement('text',{x,y:37,'text-anchor':'middle','font-size':14},title);t.style.fill='#fffdf7';svg.append(t);
+  const s=svgElement('text',{x,y:56,'text-anchor':'middle','font-size':11,class:'mono'},sub);s.style.fill='#d4dccf';svg.append(s);
+  svg.append(svgElement('line',{x1:x,y1:68,x2:x,y2:height-16,class:'lifeline'}));
+ }
+ data.steps.forEach((event,i)=>{
+  const y=112+i*88,g=svgElement('g',{class:i<step?'':'pending'});
+  if(i===step-1)g.append(svgElement('rect',{x:14,y:y-25,width:612,height:77,rx:4,class:'active-row'}));
+  const local=event.dir==='local',lost=event.dir.startsWith('lost'),from=event.dir.endsWith('from');
+  if(local){
+   g.append(svgElement('rect',{x:35,y:y-8,width:235,height:36,rx:3,class:'local-box'}));
+   g.append(svgElement('text',{x:152,y:y+15,'text-anchor':'middle',class:'step-label'},event.label));
+  }else{
+   const x1=from?525:115,x2=from?115:525;
+   g.append(svgElement('text',{x:320,y:y-6,'text-anchor':'middle',class:'step-label'},event.label));
+   g.append(svgElement('line',{x1,y1:y+12,x2:lost?320:x2,y2:y+12,class:lost?'lost-line':'packet-line','marker-end':`url(#${lost?'arrow-lost':'arrow-ok'})`}));
+   if(lost)g.append(svgElement('text',{x:from?303:322,y:y+19,class:'loss-mark'},'×'));
+  }
+  g.append(svgElement('text',{x:17,y:y-6,'font-size':10,class:'mono'},String(i+1).padStart(2,'0')));svg.append(g);
+ });
+}
+function renderScenario(){
+ const data=scenarios[scenario],current=step?data.steps[step-1]:null,states=current?current.states:data.initial;
+ document.querySelectorAll('[data-scenario]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.scenario===scenario)));
+ $('scenario-title').textContent=data.title;$('scenario-intro').textContent=data.intro;$('scenario-note').textContent=data.note;$('gcs-state').textContent=states[0];$('vehicle-state').textContent=states[1];
+ $('step-detail').textContent=current?current.detail:'点击“下一步”，从第一条消息开始。灰色时序是尚未发生的后续步骤，不代表自动完成。';
+ $('step-count').textContent=`STEP ${step} / ${data.steps.length}`;$('step-next').disabled=step===data.steps.length;$('step-next').textContent=step===data.steps.length?'本例结束':'下一步';renderSequence();
+}
+document.querySelectorAll('[data-scenario]').forEach(b=>b.addEventListener('click',()=>{scenario=b.dataset.scenario;step=0;renderScenario()}));
+$('step-next').addEventListener('click',()=>{if(step<scenarios[scenario].steps.length){step++;renderScenario()}});
+$('step-reset').addEventListener('click',()=>{step=0;renderScenario()});
+setLayer('packet');setAddress('broadcast');renderFrame();renderScenario();
+</script>
+</body>
+</html>
