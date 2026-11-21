@@ -228,9 +228,13 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me, SST_Evt const * const
         case SM_LINK_TRAN_DONE_SIG: {
             SM_Link_Evt const *tx = ((SM_LinkDoneEvt const *)e)->ctx;
             SM_REQUIRE(tx != NULL);
-            if (SM_LinkMsg_isPendable(tx) &&
-                SM_LinkPendingTable_enter(&ao->pendingTbl, tx)) {
-                SM_LinkMsg_armRetry(tx);
+            if (SM_LinkMsg_isPendable(tx)) {
+                if (SM_LinkPendingTable_enter(&ao->pendingTbl, tx)) {
+                    SM_LinkMsg_armRetry(tx);
+                } else {
+                    SM_Linker_enterFail(ao, tx);
+                    SM_LinkMsg_pldGc(tx);
+                }
             } else {
                 SM_LinkMsg_pldGc(tx);
             }

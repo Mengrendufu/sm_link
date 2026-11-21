@@ -13,7 +13,8 @@ complete-frame delivery/filtering, `SM_LinkMsg_makeAck` as the
 acknowledgement event factory and `SM_Linker_trigMsgSending`
 to accept an outgoing event and start its encoder/backend, and
 `SM_Linker_deferFail` to take the overflow decision when a mounted
-defer queue is full. The selected
+defer queue is full, and `SM_Linker_enterFail` when a completed
+pendable transfer finds no free pending-table slot. The selected
 protocol/application owns the wire topology and sequence helpers, and
 supplies `SM_LinkMsg_isPendable()`,
 `SM_LinkMsg_isAckMsg()`,

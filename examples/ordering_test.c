@@ -78,6 +78,12 @@ void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
     abort();
 }
 
+void SM_Linker_enterFail(SM_Linker *me, SM_Link_Evt const *evt) {
+    (void)me;
+    (void)evt;
+    abort();
+}
+
 void SST_onStart(void) {}
 void SST_onIdle(void) {}
 

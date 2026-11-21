@@ -81,6 +81,12 @@ void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
     abort();
 }
 
+void SM_Linker_enterFail(SM_Linker *me, SM_Link_Evt const *evt) {
+    (void)me;
+    (void)evt;
+    abort();
+}
+
 void SM_Linker_trigMsgSending(SM_Linker *me, SM_Link_Evt const *evt,
                               uint8_t seq, SM_LinkSink_TranDoneNotify done) {
     uint8_t attempt[sizeof txBody];

@@ -81,6 +81,15 @@ void SM_Linker_recvFrameProcess(SM_Linker *me, SM_Link_Evt const *frame);
 void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
                         SST_EQueue const *queue);
 
+/* IPort_FailContract: application supplies one implementation per build.
+ * A completed pendable transfer found no free pending-table slot;
+ * tracking capacity is exhausted and the transfer ends untracked.
+ * The overflow policy is application-owned (observe, count, or assert).
+ * evt is borrowed for this call only: do not retain, repost, or
+ * dispatch it. After the call the linker reclaims the msg segment;
+ * the event reference ends with dispatch. */
+void SM_Linker_enterFail(SM_Linker *me, SM_Link_Evt const *evt);
+
 /* IPort_FrameProcess: application supplies one implementation per build.
  * Accept one owned send reference. Encode with the supplied attempt Seq
  * without modifying the published message. The Linker supplies done as an
