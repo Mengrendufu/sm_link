@@ -113,7 +113,7 @@ static void SM_Linker_retryMsg_(SM_Linker *me,
     SST_gc(&retry->super);
 }
 
-/* IPriv_MsgHelpers: end a detached entry's transfer lifecycle: recall one deferred
+/* IPriv_MsgIOHelpers: end a detached entry's transfer lifecycle: recall one deferred
  * message when a mounted endpoint claims its type, reclaim the msg
  * segment (pldGc), then release the retained reference. Shared teardown
  * for the retry-exhaustion and ACK-match end paths. */

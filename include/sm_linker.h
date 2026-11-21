@@ -24,7 +24,7 @@ struct SM_Linker {
     SM_LinkDeferTable deferTbl;
 };
 
-/* IPub_IOHelpers: attach existing protocol-defined message storage and
+/* IPub_MsgIOHelpers: attach existing protocol-defined message storage and
  * initialize retry bookkeeping before publication. Does not allocate,
  * copy, set SST metadata or post. */
 void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg);
@@ -70,7 +70,7 @@ typedef void (*SM_LinkSink_TranDoneNotify)(SM_Linker *me,
  * application's disposition. */
 void SM_Linker_recvFrameProcess(SM_Linker *me, SM_Link_Evt const *frame);
 
-/* IPort: application supplies one implementation per build.
+/* IPort_FailContract: application supplies one implementation per build.
  * A mounted defer endpoint's queue was full when the linker tried to
  * defer evt; the overflow policy is application-owned (observe, count,
  * or assert). evt and queue are borrowed for this call only: do not

@@ -48,15 +48,15 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
 
 void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
                                        SM_Linker *linker,
-                                       SM_LinkPendingSink_MsgOps retrySink,
-                                       SM_LinkPendingSink_MsgOps endedSink)
+                                       SM_LinkPendingSink_MsgOps retry,
+                                       SM_LinkPendingSink_MsgOps endDrop)
 {
     size_t i;
     SM_REQUIRE(me != NULL && linker != NULL);
-    SM_REQUIRE(retrySink != NULL && endedSink != NULL);
+    SM_REQUIRE(retry != NULL && endDrop != NULL);
     for (i = 0; i < me->size; ++i) {
         SM_Link_Evt const *ended = NULL;
-        SM_Link_Evt *retry = NULL;
+        SM_Link_Evt *retryEvt = NULL;
         SM_Link_Evt *evt = (SM_Link_Evt *)me->sto[i];
         if (evt != NULL) {
             if (evt->retryCtr != 0U) {
@@ -68,15 +68,15 @@ void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
                     ended = evt;
                 } else {
                     --evt->retryLeft;
-                    retry = evt;
+                    retryEvt = evt;
                 }
             }
         }
-        if (retry != NULL) {
-            retrySink(linker, retry);
+        if (retryEvt != NULL) {
+            retry(linker, retryEvt);
         }
         if (ended != NULL) {
-            endedSink(linker, ended);
+            endDrop(linker, ended);
         }
     }
 }

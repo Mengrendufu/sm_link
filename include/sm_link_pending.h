@@ -33,13 +33,13 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
                                SM_Link_Evt const *evt);
 
 /* IPub_Orchestrator: traverse once on a retry opportunity. Decrement counters and detach
- * each countdown-expired entry: retries-left entries report to the retry
- * sink, exhausted entries to the ended sink, each invoked after
+ * each countdown-expired entry: retries-left entries report to `retry`,
+ * exhausted entries to `endDrop`, each invoked after
  * detaching with the caller's linker context. */
 void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
                                        SM_Linker *linker,
-                                       SM_LinkPendingSink_MsgOps retrySink,
-                                       SM_LinkPendingSink_MsgOps endedSink);
+                                       SM_LinkPendingSink_MsgOps retry,
+                                       SM_LinkPendingSink_MsgOps endDrop);
 
 /* IPub_Orchestrator: detach the first entry the caller-supplied comparator accepts
  * and return its retained reference; NULL when no entry matches. */
