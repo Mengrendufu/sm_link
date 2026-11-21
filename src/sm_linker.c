@@ -72,8 +72,9 @@ static bool SM_Linker_deferMsg_(SM_Linker *me, SST_EQueue *queue,
 
 /* IPriv: defer an event at the pop end of a caller-selected queue;
  * the next recall returns it first. false on full. */
-static bool SM_Linker_deferFront_(SM_Linker *me, SST_EQueue *queue,
-                                  SM_Link_Evt const *evt) {
+static bool SM_Linker_deferFront_(SM_Linker *me,
+                                  SST_EQueue *queue, SM_Link_Evt const *evt)
+{
     SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
     return SST_EQueue_enterLIFO(queue, &evt->super);
 }
@@ -89,7 +90,8 @@ static bool SM_Linker_recallMsg_(SM_Linker *me, SST_EQueue *queue) {
  * identity answers "same type": the pending entry must route to the same
  * endpoint through the same find used by defer. */
 static bool SM_Linker_hasPendingType_(SM_Linker *me,
-                                      SM_LinkDeferQ const *ep) {
+                                      SM_LinkDeferQ const *ep)
+{
     size_t i;
     for (i = 0U; i < me->pendingTbl.size; ++i) {
         SM_Link_Evt const *pending = me->pendingTbl.sto[i];
@@ -104,13 +106,14 @@ static bool SM_Linker_hasPendingType_(SM_Linker *me,
 /* IPriv: repost a detached due-retry entry to the linker inbox; the
  * inbox takes over the detached table reference. */
 static void SM_Linker_retryMsg_(SM_Linker *me,
-                                SM_Link_Evt const *retry) {
+                                SM_Link_Evt const *retry)
+{
     SM_REQUIRE(me != NULL && retry != NULL);
     SST_Task_post(&me->super, &retry->super);
     SST_gc(&retry->super);
 }
 
-/* IPriv: end a detached entry's transfer lifecycle: recall one deferred
+/* IPriv_MsgHelpers: end a detached entry's transfer lifecycle: recall one deferred
  * message when a mounted endpoint claims its type, reclaim the msg
  * segment (pldGc), then release the retained reference. Shared teardown
  * for the retry-exhaustion and ACK-match end paths. */
@@ -141,7 +144,7 @@ static void SM_Linker_txComplete_(SM_Linker *me,
 
 static void SM_Linker_sendAck_(SM_Linker *me, SM_Link_Evt const *frame) {
     SM_Link_Evt const *ack;
-    ack = SM_Linker_makeAckMsg(me, frame);
+    ack = SM_LinkMsg_makeAck(frame);
     if (ack == NULL) {
         return;
     }
@@ -166,7 +169,8 @@ static SM_RetState SM_Linker_active_(SM_Hsm * const me, SST_Evt const * const e)
             SM_Link_Evt const *frame = SST_EVT_DOWNCAST(SM_Link_Evt, e);
             if (SM_LinkMsg_isAckMsg(frame)) {
                 SM_Link_Evt const *ended =
-                    SM_LinkPendingTable_matchAckMsg(&ao->pendingTbl, frame);
+                    SM_LinkPendingTable_match(&ao->pendingTbl, frame,
+                                              &SM_LinkMsg_match);
                 if (ended != NULL) {
                     SM_Linker_dropEndedMsg_(ao, ended);
                 }
@@ -218,9 +222,7 @@ static SM_RetState SM_Linker_transIdle_(SM_Hsm * const me, SST_Evt const * const
     }
 }
 
-static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me,
-                                        SST_Evt const * const e)
-{
+static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me, SST_Evt const * const e) {
     SM_Linker *ao = container_of(me, SM_Linker, hsm);
     switch (e->sig) {
         case SM_LINK_TRAN_DONE_SIG: {
@@ -267,24 +269,22 @@ void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg) {
     evt->deferred = 0U;
 }
 
-void SM_Linker_ctor(SM_Linker *me, SST_Evt const **deferSto, size_t deferSize,
-                    SM_Link_Evt const **pendingSto, size_t pendingSize,
-                    SM_LinkDeferQ *deferQSto, size_t deferQSize) {
+void SM_Linker_ctor(SM_Linker *me,
+                    SST_Evt const **deferSto, size_t deferSize)
+{
     SM_REQUIRE(me != NULL);
     /* Busy defer is unconditional: a zero-capacity generic queue fails
      * every busy-window TRAN_MSG. */
     SM_REQUIRE(deferSto != NULL && deferSize > 0U);
     SST_EQueue_init(&me->genericDeferMsgQueue, deferSto, deferSize);
-    SM_LinkPendingTable_ctor(&me->pendingTbl, pendingSto, pendingSize);
-    SM_LinkDeferTable_ctor(&me->deferTbl, deferQSto, deferQSize);
     me->seqIter = 0U;
-    me->ackIDIter = 0U;
     SST_Task_ctor(&me->super, SM_Linker_taskInit_, SM_Linker_dispatch_);
 }
 
 bool SM_Linker_mountDeferQ(SM_Linker *me,
                            SST_Evt const **sto, size_t capacity,
-                           SM_LinkDeferMatch isType) {
+                           SM_LinkDeferMount_Match isType)
+{
     SM_REQUIRE(me != NULL);
     return SM_LinkDeferTable_mount(&me->deferTbl, sto, capacity, isType);
 }

@@ -9,7 +9,6 @@
 #endif
 
 #include "sm_link_msg.h"
-#include "sm_link_pending.h"
 #include "sm_linker.h"
 
 static uint8_t ackBody[PROTOCOL_ACK_SIZE];
@@ -112,11 +111,9 @@ bool Protocol_readAckKey(SM_Link_Evt const *ack,
     return true;
 }
 
-SM_Link_Evt const *SM_Linker_makeAckMsg(SM_Linker *me,
-                                      SM_Link_Evt const *frame) {
+SM_Link_Evt const *SM_LinkMsg_makeAck(SM_Link_Evt const *frame) {
     ProtocolMsg msg;
     size_t len = Protocol_msgSize(frame->msg);
-    (void)me;
     if (!Protocol_unpack(frame->msg, len, &msg) ||
         !Protocol_buildAck(ackBody, sizeof ackBody, &msg)) {
         return NULL;
@@ -126,38 +123,25 @@ SM_Link_Evt const *SM_Linker_makeAckMsg(SM_Linker *me,
     return &ackEvent;
 }
 
-bool SM_LinkPendingTable_match(SM_Link_Evt const *pending,
-                               SM_Link_Evt const *key) {
+bool SM_LinkMsg_match(SM_Link_Evt const *msg1,
+                      SM_Link_Evt const *msg2) {
     uint8_t const *left;
     uint8_t const *right;
     uint8_t recID;
     uint8_t transferID;
-    if (!SM_LinkMsg_isPendable(pending)) {
+    if (!SM_LinkMsg_isPendable(msg1)) {
         return false;
     }
-    left = Protocol_raw_(pending);
-    if (Protocol_readAckKey(key, &recID, &transferID)) {
+    left = Protocol_raw_(msg1);
+    if (Protocol_readAckKey(msg2, &recID, &transferID)) {
         return left[1] == recID && left[3] == transferID;
     }
-    if (!SM_LinkMsg_isPendable(key)) {
+    if (!SM_LinkMsg_isPendable(msg2)) {
         return false;
     }
-    right = Protocol_raw_(key);
+    right = Protocol_raw_(msg2);
     return left[1] == right[1];
 }
 
-SM_Link_Evt const *SM_LinkPendingTable_matchAckMsg(
-    SM_LinkPendingTable *me, SM_Link_Evt const *ack) {
-    SM_Link_Evt const *found = NULL;
-    size_t i;
-    for (i = 0U; i < me->size; ++i) {
-        SM_Link_Evt const *pending = me->sto[i];
-        if (pending != NULL && SM_LinkPendingTable_match(pending, ack)) {
-            me->sto[i] = NULL;
-            found = pending;
-            break;
-        }
-    }
-    return found;
-}
+
 

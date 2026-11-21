@@ -9,7 +9,7 @@ not built or registered and do not validate the current API.
 
 `include/sm_linker.h` declares the AO/link-side module ports consumed by
 the linker alongside the public API. The application supplies `SM_Linker_recvFrameProcess` for
-complete-frame delivery/filtering, `SM_Linker_makeAckMsg` as the
+complete-frame delivery/filtering, `SM_LinkMsg_makeAck` as the
 acknowledgement event factory and `SM_Linker_trigMsgSending`
 to accept an outgoing event and start its encoder/backend, and
 `SM_Linker_deferFail` to take the overflow decision when a mounted
@@ -50,7 +50,7 @@ pending entry ends through an ACK or exhausted retries, the linker
 recalls one event from the endpoint claiming its type. Defer endpoints
 are registered with `SM_Linker_mountDeferQ()` after ctor and before
 `SST_Task_start`, each binding caller-owned queue storage and an
-`SM_LinkDeferMatch` predicate; a message type with no mounted endpoint
+`SM_LinkDeferMount_Match` predicate; a message type with no mounted endpoint
 is never deferred. There is no order registry. Defer operations return
 their result like QPC's `QActive_defer`. A full generic busy queue
 violates its capacity contract and asserts; a full mounted endpoint
@@ -114,9 +114,12 @@ uses `retryCtr` for the interval and decrements `retryLeft` only when
 it hands a retry to the sender. The default budget is two resends,
 not counting the first send.
 
-Call `SM_Linker_ctor(me, deferSto, deferSize, pendingSto, pendingSize)` to
-bind the arrays. Sizes count pointer slots; keep storage alive for the
-linker's lifetime.
+Call `SM_Linker_ctor(me, deferSto, deferSize)` to wire the task and HSM
+and bind the mandatory busy-defer queue, then compose the facility
+members with their own ctors on the public fields:
+`SM_LinkPendingTable_ctor(&me->pendingTbl, ...)` and
+`SM_LinkDeferTable_ctor(&me->deferTbl, ...)` (either may bind zero slots).
+Sizes count pointer slots; keep storage alive for the linker's lifetime.
 Start it with `SST_Task_start(&me->super, ...)`, supplying the AO queue
 storage. After start returns, post to `&me->super`; SST dispatches events
 to the internal HSM. There is no public direct dispatch entry point.
@@ -182,21 +185,21 @@ payload; the ACK policy reads the key without modifying either frame.
 
 `SM_LinkPendingTable_retryTraverse()` decrements retry counters and
 detaches each countdown-expired entry, reporting retries-left entries
-and exhausted entries to two caller-supplied `SM_LinkPendingSink`s
-after detaching; all table operations run in the owning AO's dispatch
+and exhausted entries to two caller-supplied `SM_LinkPendingSink_MsgOps`
+sinks after detaching; all table operations run in the owning AO's dispatch
 context. The linker passes its inbox repost
 for retries and its internal drop-ended teardown for exhausted entries; the
 latter recalls one deferred event when a mounted endpoint claims its
 type, then reclaims the msg segment via
 `SM_LinkMsg_pldGc()` and releases the retained reference. The ACK-match
 end path uses the same helper.
-The protocol/application supplies the `IPort_Search` operations:
-`SM_LinkPendingTable_match()` compares a pending event to an ACK or transfer
-message, `SM_LinkPendingTable_matchAckMsg()` detaches and transfers the first
-matching retained reference. The example protocol
-matches on `(OriginalRecID, TransferID)`, not the per-attempt Seq; its
-`Protocol_readAckKey()` extracts the ACK key. PendingTable itself does not
-parse the wire layout.
+`SM_LinkPendingTable_match()` is a core-owned scan: it detaches and
+returns the first entry a caller-supplied `SM_LinkPendingSink_MsgMatch`
+comparator accepts. The linker injects the protocol's
+`SM_LinkMsg_match()` — an `IPort_MsgIdentify` predicate that in the
+example matches on `(OriginalRecID, TransferID)`, not the per-attempt
+Seq; `Protocol_readAckKey()` extracts the ACK key. PendingTable itself
+does not parse the wire layout.
 
 The core does not prescribe ACK wire layout, peer/session/ID reuse or
 hardware backpressure.
@@ -228,7 +231,7 @@ application-defined. `Protocol_msgSize()`, `Protocol_buildMsg()`,
 `Protocol_updateMsgSeq()`, `Protocol_updateMsgTransferSeq()`,
 `Protocol_unpack()` and `Protocol_buildAck()` own that topology.
 `Protocol_readAckKey()` extracts the ACK key; the same file supplies
-`SM_Linker_makeAckMsg` along with the `SM_LinkMsg_*` and
+`SM_LinkMsg_makeAck` along with the other `SM_LinkMsg_*` and
 `SM_LinkPendingTable_match*` IPort implementations. The example's IDs and payload rules are not part
 of the AO core.
 

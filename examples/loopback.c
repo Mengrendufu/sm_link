@@ -82,7 +82,7 @@ void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
 }
 
 void SM_Linker_trigMsgSending(SM_Linker *me, SM_Link_Evt const *evt,
-                              uint8_t seq, SM_LinkTxDoneSink done) {
+                              uint8_t seq, SM_LinkSink_TranDoneNotify done) {
     uint8_t attempt[sizeof txBody];
     size_t len = Protocol_msgSize(evt->msg);
     size_t i;
@@ -128,7 +128,7 @@ void SM_Linker_recvFrameProcess(SM_Linker *me, SM_Link_Evt const *frame) {
         size_t k;
         for (k = 0U; k < me->pendingTbl.size; ++k) {
             SM_Link_Evt const *p = me->pendingTbl.sto[k];
-            if (p != NULL && SM_LinkPendingTable_match(p, frame)) {
+            if (p != NULL && SM_LinkMsg_match(p, frame)) {
                 entry = p;
                 break;
             }
@@ -170,7 +170,9 @@ int main(void) {
     }
     SST_init();
     SM_LinkHdlc_ctor(&pipe, &config);
-    SM_Linker_ctor(&linker, deferred, 4U, pending, 4U, deferQs, 1U);
+    SM_Linker_ctor(&linker, deferred, 4U);
+    SM_LinkPendingTable_ctor(&linker.pendingTbl, pending, 4U);
+    SM_LinkDeferTable_ctor(&linker.deferTbl, deferQs, 1U);
     if (!SM_Linker_mountDeferQ(&linker, commandDeferred, 2U,
                                Protocol_isCommandMsg)) {
         abort();

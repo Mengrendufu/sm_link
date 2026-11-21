@@ -5,7 +5,8 @@
 SM_DEFINE_MODULE("sm_link_defer")
 
 void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
-                            SM_LinkDeferQ *sto, size_t size) {
+                            SM_LinkDeferQ *sto, size_t size)
+{
     SM_REQUIRE(me != NULL);
     SM_REQUIRE(size == 0U || sto != NULL);
     me->sto = sto;
@@ -15,7 +16,8 @@ void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
 
 bool SM_LinkDeferTable_mount(SM_LinkDeferTable *me,
                              SST_Evt const **qSto, size_t capacity,
-                             SM_LinkDeferMatch isType) {
+                             SM_LinkDeferMount_Match isType)
+{
     SM_LinkDeferQ *ep;
     SM_REQUIRE(me != NULL && isType != NULL);
     SM_REQUIRE(qSto != NULL && capacity > 0U);

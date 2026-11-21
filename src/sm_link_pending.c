@@ -5,7 +5,8 @@
 SM_DEFINE_MODULE("sm_link_pending")
 
 void SM_LinkPendingTable_ctor(SM_LinkPendingTable *me,
-                              SM_Link_Evt const **sto, size_t size) {
+                              SM_Link_Evt const **sto, size_t size)
+{
     size_t i;
     SM_REQUIRE(me != NULL);
     SM_REQUIRE(size == 0 || sto != NULL);
@@ -17,7 +18,8 @@ void SM_LinkPendingTable_ctor(SM_LinkPendingTable *me,
 }
 
 bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
-                               SM_Link_Evt const *evt) {
+                               SM_Link_Evt const *evt)
+{
     size_t i;
     bool entered = false;
     bool duplicate = false;
@@ -46,8 +48,8 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
 
 void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
                                        SM_Linker *linker,
-                                       SM_LinkPendingSink retrySink,
-                                       SM_LinkPendingSink endedSink)
+                                       SM_LinkPendingSink_MsgOps retrySink,
+                                       SM_LinkPendingSink_MsgOps endedSink)
 {
     size_t i;
     SM_REQUIRE(me != NULL && linker != NULL);
@@ -77,4 +79,23 @@ void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
             endedSink(linker, ended);
         }
     }
+}
+
+SM_Link_Evt const *SM_LinkPendingTable_match(
+    SM_LinkPendingTable *me,
+    SM_Link_Evt const *key,
+    SM_LinkPendingSink_MsgMatch match)
+{
+    SM_Link_Evt const *found = NULL;
+    size_t i;
+    SM_REQUIRE(me != NULL && match != NULL);
+    for (i = 0; i < me->size; ++i) {
+        SM_Link_Evt const *entry = me->sto[i];
+        if (entry != NULL && match(entry, key)) {
+            me->sto[i] = NULL;
+            found = entry;
+            break;
+        }
+    }
+    return found;
 }

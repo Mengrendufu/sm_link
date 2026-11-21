@@ -11,14 +11,14 @@
 extern "C" {
 #endif
 
-/* IMount predicate: reports whether evt belongs to this defer
+/* IMount_Match: reports whether evt belongs to this defer
  * endpoint's message type. One mounted queue per deferrable type. */
-typedef bool (*SM_LinkDeferMatch)(SM_Link_Evt const *evt);
+typedef bool (*SM_LinkDeferMount_Match)(SM_Link_Evt const *evt);
 
 /* A mounted per-type defer endpoint: the queue and its type claim. */
 typedef struct {
     SST_EQueue queue;
-    SM_LinkDeferMatch isType;
+    SM_LinkDeferMount_Match isType;
 } SM_LinkDeferQ;
 
 /* Per-type defer route table; the caller owns the endpoint records.
@@ -29,7 +29,8 @@ typedef struct {
     size_t cnt;
 } SM_LinkDeferTable;
 
-/* Bind the caller-owned endpoint record array; size counts slots. */
+/* IPub_Orchestrator: bind the caller-owned endpoint record array;
+ * size counts slots. */
 void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
                             SM_LinkDeferQ *sto, size_t size);
 
@@ -40,9 +41,9 @@ void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
  * deferred. */
 bool SM_LinkDeferTable_mount(SM_LinkDeferTable *me,
                              SST_Evt const **qSto, size_t capacity,
-                             SM_LinkDeferMatch isType);
+                             SM_LinkDeferMount_Match isType);
 
-/* First mounted endpoint claiming evt's type, else NULL. */
+/* IPub_Orchestrator: first mounted endpoint claiming evt's type, else NULL. */
 SM_LinkDeferQ *SM_LinkDeferTable_find(SM_LinkDeferTable *me,
                                       SM_Link_Evt const *evt);
 

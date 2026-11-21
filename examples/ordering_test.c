@@ -48,11 +48,11 @@ static SST_Evt retryTick;
 static SM_Link_Evt const *sentLog[16];
 static size_t volatile sentCnt;
 static SM_Link_Evt const *volatile inFlightEvt;
-static SM_LinkTxDoneSink inFlightDone;
+static SM_LinkSink_TranDoneNotify inFlightDone;
 static SM_LinkDoneEvt doneCarrier;
 
 void SM_Linker_trigMsgSending(SM_Linker *me, SM_Link_Evt const *evt,
-                              uint8_t seq, SM_LinkTxDoneSink done) {
+                              uint8_t seq, SM_LinkSink_TranDoneNotify done) {
     (void)me;
     (void)seq;
     if (sentCnt >= (sizeof sentLog / sizeof sentLog[0])) {
@@ -122,7 +122,9 @@ int main(void) {
     size_t i;
 
     SST_init();
-    SM_Linker_ctor(&linker, deferred, 8U, pending, 4U, deferQs, 1U);
+    SM_Linker_ctor(&linker, deferred, 8U);
+    SM_LinkPendingTable_ctor(&linker.pendingTbl, pending, 4U);
+    SM_LinkDeferTable_ctor(&linker.deferTbl, deferQs, 1U);
     if (!SM_Linker_mountDeferQ(&linker, commandDeferred, 2U,
                                Protocol_isCommandMsg)) {
         return EXIT_FAILURE;

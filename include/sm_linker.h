@@ -19,28 +19,35 @@ struct SM_Linker {
     SST_Task super;
     SM_Hsm hsm;
     uint8_t seqIter;
-    uint8_t ackIDIter; /* Reserved for application-side TransferID allocation. */
     SST_EQueue genericDeferMsgQueue;
     SM_LinkPendingTable pendingTbl;
     SM_LinkDeferTable deferTbl;
 };
 
-/* Attach existing protocol-defined message storage and initialize retry
- * bookkeeping before publication. Does not allocate, copy, set SST metadata
- * or post. */
+/* IPub_IOHelpers: attach existing protocol-defined message storage and
+ * initialize retry bookkeeping before publication. Does not allocate,
+ * copy, set SST metadata or post. */
 void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg);
 
-/* Bind caller-owned pointer arrays; sizes count slots. Storage must
- * outlive the linker. Start with SST_Task_start()
+/* IPub_Orchestrator: wire the task and HSM, and bind the generic
+ * busy-defer queue — the linker's one mandatory storage: every
+ * busy-window defer lands there, so deferSto must be non-empty.
+ * The facility members are composed with their own ctors on the
+ * public fields before SST_Task_start(), in any order:
+ *   SM_LinkPendingTable_ctor(&me->pendingTbl, sto, size)
+ *       — may bind zero slots to disable transfer tracking;
+ *   SM_LinkDeferTable_ctor(&me->deferTbl, sto, size)
+ *       — may bind zero slots when no type is deferrable;
+ * then SM_Linker_mountDeferQ() once per deferrable type. All bound
+ * storage must outlive the linker. Start with SST_Task_start()
  * on &me->super; SST initializes the HSM to active -> transIdle.
  * Do not post before SST_Task_start() returns. TRAN_MSG and RECV_FRAME
  * must be SM_Link_Evt instances; RETRY_TIMEOUT can be a plain SST_Evt.
  * TRAN_DONE is posted internally by the completion sink carrying the
  * completed TX. A busy TRAN_DONE belongs to the current
  * TX; idle TRAN_DONE and unknown signals are unhandled. */
-void SM_Linker_ctor(SM_Linker *me, SST_Evt const **deferSto, size_t deferSize,
-                    SM_Link_Evt const **pendingSto, size_t pendingSize,
-                    SM_LinkDeferQ *deferQSto, size_t deferQSize);
+void SM_Linker_ctor(SM_Linker *me,
+                    SST_Evt const **deferSto, size_t deferSize);
 
 /* IPub_Orchestrator: register one per-type defer endpoint into the
  * linker's defer table. Call after ctor and before SST_Task_start;
@@ -48,25 +55,20 @@ void SM_Linker_ctor(SM_Linker *me, SST_Evt const **deferSto, size_t deferSize,
  * taken. A message type with no mounted endpoint is never deferred. */
 bool SM_Linker_mountDeferQ(SM_Linker *me,
                            SST_Evt const **sto, size_t capacity,
-                           SM_LinkDeferMatch isType);
+                           SM_LinkDeferMount_Match isType);
 
-typedef void (*SM_LinkTxDoneSink)(SM_Linker *me, SM_Link_Evt const *evt,
-                                  SM_LinkDoneEvt *done);
+/* ISink_TranDoneNotify: backend-invoked once per send after encoding and
+ * physical output complete, carrying the caller-owned SM_LinkDoneEvt. */
+typedef void (*SM_LinkSink_TranDoneNotify)(SM_Linker *me,
+                                           SM_Link_Evt const *evt,
+                                           SM_LinkDoneEvt *done);
 
-/* IPort: application supplies one implementation per build.
+/* IPort_FrameProcess: application supplies one implementation per build.
  * Borrow input through return (including subsequent ACK creation). Async
  * delivery retains an independent reference; do not GC the dispatch input.
  * Pendable frames are acknowledged after this call regardless of the
  * application's disposition. */
 void SM_Linker_recvFrameProcess(SM_Linker *me, SM_Link_Evt const *frame);
-
-/* IPort: application supplies one implementation per build.
- * ACK factory: return one owned, new, non-pendable TRAN_MSG event
- * acknowledging frame, or NULL to send no acknowledgement. The linker
- * posts the event through ordinary frame scheduling and releases the
- * factory reference; the event's sig must be TRAN_MSG with msg != NULL. */
-SM_Link_Evt const *SM_Linker_makeAckMsg(SM_Linker *me,
-                                        SM_Link_Evt const *frame);
 
 /* IPort: application supplies one implementation per build.
  * A mounted defer endpoint's queue was full when the linker tried to
@@ -79,7 +81,7 @@ SM_Link_Evt const *SM_Linker_makeAckMsg(SM_Linker *me,
 void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
                         SST_EQueue const *queue);
 
-/* IPort: application supplies one implementation per build.
+/* IPort_FrameProcess: application supplies one implementation per build.
  * Accept one owned send reference. Encode with the supplied attempt Seq
  * without modifying the published message. The Linker supplies done as an
  * ISink; invoke done(me, evt, doneEvt) once after encoding and physical
@@ -89,7 +91,7 @@ void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
  * do not release or reuse it afterwards. The AO performs pending entry
  * and the release in its own dispatch context. Do not redispatch the AO. */
 void SM_Linker_trigMsgSending(SM_Linker *me, SM_Link_Evt const *evt,
-                              uint8_t seq, SM_LinkTxDoneSink done);
+                              uint8_t seq, SM_LinkSink_TranDoneNotify done);
 
 #ifdef __cplusplus
 }
