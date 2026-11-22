@@ -249,14 +249,18 @@ execs both peers, `down` tears down. It needs root for the netns
 operations; a rootless run works inside `unshare -Urmn` with the same
 subcommands.
 
-Each service emits randomized bursts of 1-6 pendable CMDs at a
-~100-600 ms cadence (deterministic LCG seed, mirrored on both peers);
-the peer ACKs each CMD and delivers it to its service AO, which prints
-the received type/xferId. Bursts drive same-type CMDs into the mounted
-defer endpoint; under loss the pending table, retries, `deferFail`
-overflow reports and retry-exhaustion drops all exercise visibly.
+Each service emits randomized bursts at a ~100-600 ms cadence
+(deterministic LCG seed, mirrored on both peers): 1-6 pendable CMDs
+followed by 0-4 pendable URGs. The peer ACKs each pendable frame and
+delivers it to its service AO, which prints the received type/xferId.
+The two pendable classes exercise different link paths: CMD is mounted
+on a defer endpoint, so bursts drive same-type CMDs into that endpoint
+and report `deferFail` overflow; URG has no endpoint, so concurrent
+URG transfers enter the pending table directly and report `enterFail`
+when its DONE finds all four slots claimed. Under loss the pending
+table, retries and retry-exhaustion drops all exercise visibly.
 Under loss, retries re-send the frame after `TRAN_DONE` tracked it in the
-pending table; a lost ACK produces a retransmitted CMD, so receivers may
+pending table; a lost ACK produces a retransmitted frame, so receivers may
 log duplicate xferIds — duplicates are expected, the link guarantees
 delivery effort, not dedup or order.
 

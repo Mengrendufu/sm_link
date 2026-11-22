@@ -29,9 +29,12 @@ enum {
 };
 
 enum {
-    SVC_MSG_CMD = 0x01, /* pendable request, ACKed and retried by the link */
+    SVC_MSG_CMD = 0x01, /* pendable request; serialized by the CMD defer
+                         * endpoint — at most one transfer in flight */
     SVC_MSG_ACK = 0x02, /* link-level acknowledgement of a CMD transfer */
-    SVC_MSG_INFO = 0x03 /* non-pendable application notification */
+    SVC_MSG_INFO = 0x03,/* non-pendable application notification */
+    SVC_MSG_URG = 0x04  /* pendable but unserialized: no defer endpoint,
+                         * concurrent pending entries by design */
 };
 
 /* Message construction and access. */

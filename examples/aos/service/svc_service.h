@@ -12,7 +12,7 @@ enum {
     SVC_BEAT_SIG                    /* traffic cadence tick (SST_TimeEvt) */
 };
 
-enum { SVC_SERVICE_INBOX_LEN = 16 };
+enum { SVC_SERVICE_INBOX_LEN = 32 };
 
 /* The business AO: the link's traffic pump and result sink. Owns the
  * cadence timer that originates pendable CMDs and the dispatch that

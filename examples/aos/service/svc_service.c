@@ -43,9 +43,11 @@ static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e) {
     switch (e->sig) {
         case SVC_BEAT_SIG: {
             uint8_t burst;
+            uint8_t urgN;
             me->rnd = me->rnd * 1103515245U + 12345U;
             burst = (uint8_t)(1U + ((me->rnd >> 16) % 6U)); /* 1..6 CMDs */
-            printf("svc: burst %u\n", (unsigned)burst);
+            urgN = (uint8_t)((me->rnd >> 8) % 5U);           /* 0..4 URGs */
+            printf("svc: burst %u+%u\n", (unsigned)burst, (unsigned)urgN);
             while (burst-- != 0U) {
                 SvcCarrier * const c = svcCarrier_new();
                 uint8_t const data[2] = { me->xferIter, 0xA5U };
@@ -57,6 +59,19 @@ static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e) {
                 /* The post transfers this AO's carrier reference to the
                  * link inbox. */
                 SST_Task_post(&svcLink.linker.super, &c->evt.super);
+            }
+            /* URGs chase the CMDs: posted last and unserialized, their
+             * DONEs race a table already claimed by this burst. */
+            while (urgN-- != 0U) {
+                SvcCarrier * const u = svcCarrier_new();
+                uint8_t const d[2] = { me->xferIter, 0x5AU };
+                SM_ALLEGE(SvcMsg_build(u->raw, sizeof u->raw,
+                                       SVC_MSG_URG, me->xferIter,
+                                       d, sizeof d));
+                ++me->xferIter;
+                SM_Linker_msgMount(&u->evt, u->raw);
+                u->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
+                SST_Task_post(&svcLink.linker.super, &u->evt.super);
             }
             /* Randomized one-shot cadence, ~100-600 ms, keeps defer and
              * retry under irregular pressure. */

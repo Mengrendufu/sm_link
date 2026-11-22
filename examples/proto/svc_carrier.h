@@ -8,7 +8,7 @@
 /* Largest frame body this example moves: Seq|RecID|Len|pld. */
 enum {
     SVC_RAW_CAP = 32,
-    SVC_CARRIER_NUM = 64
+    SVC_CARRIER_NUM = 192
 };
 
 /* One block carries the SST event, its embedded msg segment, and the

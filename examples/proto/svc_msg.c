@@ -62,28 +62,30 @@ bool SvcMsg_isCmd(SM_Link_Evt const *evt) {
 /* ---- sm_link required ports ---------------------------------------- */
 
 bool SM_LinkMsg_isPendable(SM_Link_Evt const *evt) {
-    return SvcMsg_typeOf(evt->msg) == SVC_MSG_CMD;
+    uint8_t const type = SvcMsg_typeOf(evt->msg);
+    return type == SVC_MSG_CMD || type == SVC_MSG_URG;
 }
 
 bool SM_LinkMsg_isAckMsg(SM_Link_Evt const *evt) {
     return SvcMsg_typeOf(evt->msg) == SVC_MSG_ACK;
 }
 
-/* Pending-table entry vs received ACK frame: same transfer id ends
- * the CMD transfer. */
+/* Pending-table entry vs received ACK frame: a pendable type and an
+ * ACK sharing the transfer id ends the transfer. */
 bool SM_LinkMsg_match(SM_Link_Evt const *msg1,
                       SM_Link_Evt const *msg2)
 {
-    return SvcMsg_typeOf(msg1->msg) == SVC_MSG_CMD &&
+    return SM_LinkMsg_isPendable(msg1) &&
            SvcMsg_typeOf(msg2->msg) == SVC_MSG_ACK &&
            SvcMsg_xferOf(msg1->msg) == SvcMsg_xferOf(msg2->msg);
 }
 
-/* ACK factory: fresh carrier, ACK payload echoes the CMD transfer id.
- * The returned event transfers to the linker's inbox when posted. */
+/* ACK factory: fresh carrier, ACK payload echoes the pendable frame's
+ * transfer id. The returned event transfers to the linker's inbox
+ * when posted. */
 SM_Link_Evt const *SM_LinkMsg_makeAck(SM_Link_Evt const *frame) {
     SvcCarrier *c;
-    if (SvcMsg_typeOf(frame->msg) != SVC_MSG_CMD) {
+    if (!SM_LinkMsg_isPendable(frame)) {
         return NULL;
     }
     c = svcCarrier_new();
