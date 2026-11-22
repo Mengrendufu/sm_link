@@ -9,13 +9,10 @@
 #include <stdint.h>
 #include <semaphore.h>
 
-/* Optional pool implementation and storage belong to the application. */
-#if defined(SST_EVT_POOL_NUM) && (SST_EVT_POOL_NUM > 0U)
+/* The bundled event pool lives in ports/sst_evt_pool.*; inert unless
+ * the consumer defines SST_EVT_POOL_NUM > 0. The application supplies
+ * pool storage through SST_EvtPool_init before starting AOs. */
 #include "sst_evt_pool.h"
-#ifndef SST_GC
-#error "Pooled SST events require SST_GC"
-#endif
-#endif
 
 typedef uint8_t SST_TaskPrio;
 typedef uint32_t SST_LockKey;

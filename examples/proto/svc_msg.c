@@ -3,6 +3,9 @@
 #include <string.h>
 #include "svc_carrier.h"
 #include "sm_linker.h"
+#include "sm_assert.h"
+
+SM_DEFINE_MODULE("svc_msg")
 
 bool SvcMsg_build(uint8_t *raw, size_t cap, uint8_t type, uint8_t xfer,
                   uint8_t const *data, uint8_t dataLen)
@@ -77,21 +80,15 @@ bool SM_LinkMsg_match(SM_Link_Evt const *msg1,
 }
 
 /* ACK factory: fresh carrier, ACK payload echoes the CMD transfer id.
- * NULL on carrier exhaustion — the peer's retry covers the miss. */
+ * The returned event transfers to the linker's inbox when posted. */
 SM_Link_Evt const *SM_LinkMsg_makeAck(SM_Link_Evt const *frame) {
     SvcCarrier *c;
     if (SvcMsg_typeOf(frame->msg) != SVC_MSG_CMD) {
         return NULL;
     }
     c = svcCarrier_new();
-    if (c == NULL) {
-        return NULL;
-    }
-    if (!SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_ACK,
-                      SvcMsg_xferOf(frame->msg), NULL, 0U)) {
-        svcCarrier_gc(&c->evt.super);
-        return NULL;
-    }
+    SM_ALLEGE(SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_ACK,
+                           SvcMsg_xferOf(frame->msg), NULL, 0U));
     SM_Linker_msgMount(&c->evt, c->raw);
     c->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
     return &c->evt;

@@ -147,10 +147,10 @@ static void SM_Linker_sendAck_(SM_Linker *me, SM_Link_Evt const *frame) {
     SM_REQUIRE(ack->super.sig == SM_LINK_TRAN_MSG_SIG && ack->msg != NULL);
     SM_REQUIRE(!SM_LinkMsg_isPendable(ack));
     /* ACK bytes enter ordinary frame scheduling, never an active frame.
-     * Only the factory's event reference is released; the msg segment is
-     * reclaimed when the sent ACK completes at TRAN_DONE. */
+     * The post transfers the factory's event reference to the inbox;
+     * the msg segment is reclaimed when the sent ACK completes at
+     * TRAN_DONE. */
     SST_Task_post(&me->super, &ack->super);
-    SST_gc(&ack->super);
 }
 
 static void SM_Linker_sendReady_(SM_Linker *me, SM_Link_Evt const *evt) {

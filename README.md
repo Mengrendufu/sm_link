@@ -85,7 +85,9 @@ storage; it does not allocate a sequence value.
 - `TRAN_DONE` and `RETRY_TIMEOUT` can be plain `SST_Evt` events.
 
 Publish message-bearing events via `&evt.super` without overwriting SST pool
-metadata. Defer, pending and retries use the same event and immutable frame
+metadata. A post transfers the publisher's event reference to the recipient
+queue — do not `SST_gc` after posting. Defer, pending and retries use the
+same event and immutable frame
 body. The carrier keeps its body alive. Do not repost or reinitialize a TX
 event yourself while it belongs to this transfer.
 
@@ -141,7 +143,8 @@ reclaim the msg segment at the transfer's end. Where encoder GC releases
 the frame's reference earlier, the backend needs its own reference through
 physical completion.
 The ACK factory transfers one owned, new, non-pendable TRAN_MSG event.
-The linker posts it normally and releases the factory reference.
+The linker posts it normally; the post transfers the factory reference
+to the inbox.
 
 ## Agreed Retry Policy
 
@@ -274,8 +277,13 @@ false only if the defer queue is empty. Deferring a pooled event retains a separ
 before dispatch releases its own. On recall, the inbox retains a reference
 before Defer releases its own. The AO releases the inbox reference via
 `SST_gc()` after dispatch.
-Without pools, keep event carriers alive externally. For pooled events,
-supply `sst_evt_pool.h` with `SST_GC` and register pools before use.
+Without pools, keep event carriers alive externally. The bundled event
+pool (`ports/sst_evt_pool.h/.c`) activates when `SST_EVT_POOL_NUM > 0`:
+it needs common_c's `static_pool` on the include path and is registered
+per pool through `SST_EvtPool_init(sto, poolSize, blockSize)` with
+caller-owned block storage before starting AOs. `SST_NEW` returns a
+block with one implicit publisher reference; posting transfers it to
+the queue; `SST_gc`/`SST_GC` release counted references.
 With a custom SST target or `SM_LINK_SST_PORT_DIR`, provide the same SST
 port extensions (`SM_LINK_SST_DIR` overrides the SST sources and headers,
 where applicable).

@@ -27,8 +27,12 @@ up)
     $NS exec svcR ip link set lo up
     ;;
 impair)
-    [ $# -ge 2 ] && $NS exec svcL tc qdisc replace dev vethL root netem $2
-    [ $# -ge 3 ] && $NS exec svcR tc qdisc replace dev vethR root netem $3
+    if [ $# -ge 2 ]; then
+        $NS exec svcL tc qdisc replace dev vethL root netem $2
+    fi
+    if [ $# -ge 3 ]; then
+        $NS exec svcR tc qdisc replace dev vethR root netem $3
+    fi
     ;;
 heal)
     $NS exec svcL tc qdisc del dev vethL root 2>/dev/null || true

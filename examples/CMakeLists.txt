@@ -25,7 +25,8 @@ set(SVC_EXAMPLE_INCLUDES
     ${SVC_COMMON_C_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../ports)
 
-# sm_linker.h needs bsp.h; sst_port.h needs sst_evt_pool.h once pooled.
+# sm_linker.h needs bsp.h; the pooled ports/sst_evt_pool.c needs
+# common_c's static_pool on the path.
 target_include_directories(sm_link PRIVATE ${SVC_EXAMPLE_INCLUDES})
 
 add_executable(Service

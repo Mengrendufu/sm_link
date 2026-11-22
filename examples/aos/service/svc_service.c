@@ -43,18 +43,16 @@ static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e) {
     SvcService *me = (SvcService *)task;
     switch (e->sig) {
         case SVC_BEAT_SIG: {
-            SvcCarrier *c = svcCarrier_new();
+            SvcCarrier * const c = svcCarrier_new();
             uint8_t const data[2] = { me->xferIter, 0xA5U };
-            if (c == NULL) {
-                break; /* pool pressure: skip this beat */
-            }
             SM_ALLEGE(SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_CMD,
                                    me->xferIter, data, sizeof data));
             ++me->xferIter;
             SM_Linker_msgMount(&c->evt, c->raw);
             c->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
+            /* The post transfers this AO's carrier reference to the
+             * link inbox. */
             SST_Task_post(&svcLink.linker.super, &c->evt.super);
-            SST_gc(&c->evt.super);
             break;
         }
         case SVC_RECV_SIG: {
@@ -74,15 +72,13 @@ static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e) {
 
 /* ---- process policy ports (one implementation per image) ------------ */
 
-/* IPort_FrameProcess: deliver inbound non-ACK frames to this AO under
- * an independent reference; the linker's dispatch reference still ends
- * with this call. */
+/* IPort_FrameProcess: deliver inbound non-ACK frames to this AO; the
+ * post adds this AO's queue reference while the linker's dispatch
+ * reference ends with this call. */
 void SM_Linker_recvFrameProcess(SM_Linker *me, SM_Link_Evt const *frame) {
     (void)me;
-    (void)SST_newRef(&frame->super);
     ((SM_Link_Evt *)frame)->super.sig = SVC_RECV_SIG;
     SST_Task_post(&svcService.super, &frame->super);
-    SST_gc(&frame->super);
 }
 
 /* IPort_FailContract: a mounted endpoint queue overflowed. This image

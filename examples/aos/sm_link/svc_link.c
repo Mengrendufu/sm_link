@@ -61,26 +61,22 @@ void SM_Linker_trigMsgSending(SM_Linker *me, SM_Link_Evt const *evt,
 
 /* ---- RX pump side -------------------------------------------------- */
 
-/* Acquire sink: supply contract — an exhausted pool violates it. */
+/* Acquire sink: supply contract — pool exhaustion asserts inside
+ * SST_Evt_new, so a returned carrier is always usable. */
 static HdlcDecoderFrame *SvcLink_acquire_(void *ctx) {
-    SvcCarrier *c;
     (void)ctx;
-    c = svcCarrier_new();
-    SM_ASSERT(c != NULL);
-    c->frame.raw = c->raw;
-    c->frame.size = sizeof c->raw;
-    return &c->frame;
+    return &svcCarrier_new()->frame;
 }
 
 /* Frame sink: the decoded frame body becomes the msg segment of a
- * pooled RECV_FRAME event posted to this link AO. */
+ * pooled RECV_FRAME event; the post transfers the pump's carrier
+ * reference to this link AO's inbox. */
 static void SvcLink_frameSink_(void *ctx, HdlcDecoderFrame *frame) {
     SvcLink *me = ctx;
     SvcCarrier *c = container_of(frame, SvcCarrier, frame);
     SM_Linker_msgMount(&c->evt, frame->raw);
     c->evt.super.sig = SM_LINK_RECV_FRAME_SIG;
     SST_Task_post(&me->linker.super, &c->evt.super);
-    SST_gc(&c->evt.super);
 }
 
 /* The pump is this instance's side thread: it only feeds bytes to its

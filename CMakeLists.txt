@@ -21,7 +21,7 @@ add_library(sm_link STATIC
     src/sm_link_defer.c)
 target_include_directories(sm_link PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ports)
+    ${CMAKE_CURRENT_SOURCE_DIR}/ports)
 option(SM_LINK_BUILD_EXAMPLES "Build the sm_link examples" OFF)
 if(SM_LINK_BUILD_EXAMPLES AND (TARGET sm_sst OR SM_LINK_SST_PORT_DIR))
     message(FATAL_ERROR "The examples require a bundled SST port")
@@ -36,12 +36,14 @@ else()
         set(SM_LINK_SST_PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ports/win32")
         target_sources(sm_link PRIVATE
             "${SM_LINK_SST_DIR}/sst_c/src/sst.c"
-            ports/win32/sst_port.c)
+            ports/win32/sst_port.c
+            ports/sst_evt_pool.c)
     elseif(UNIX AND NOT SM_LINK_SST_PORT_DIR)
         set(SM_LINK_SST_PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ports/posix")
         target_sources(sm_link PRIVATE
             "${SM_LINK_SST_DIR}/sst_c/src/sst.c"
-            ports/posix/sst_port.c)
+            ports/posix/sst_port.c
+            ports/sst_evt_pool.c)
         find_package(Threads REQUIRED)
         target_link_libraries(sm_link PUBLIC Threads::Threads)
         target_compile_definitions(sm_link PUBLIC _POSIX_C_SOURCE=200809L)
