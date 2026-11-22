@@ -5,18 +5,14 @@
 #include "sm_link_msg.h"
 #include "sm_assert.h"
 
-#ifndef SM_LINK_AO_EVT_HEADER
-#error "Define SM_LINK_AO_EVT_HEADER to the owning AO's public EVT header"
-#else
-#include SM_LINK_AO_EVT_HEADER
-#endif
-
 SM_DEFINE_MODULE("sm_linker")
 
-static void SM_Linker_taskInit_(SST_Task *task, SST_Evt const *e);
+static void SM_Linker_init_(SST_Task *task, SST_Evt const *e);
 static void SM_Linker_dispatch_(SST_Task *task, SST_Evt const *e);
 static void SM_Linker_sendReady_(SM_Linker *me, SM_Link_Evt const *evt);
-static SM_StatePtr SM_Linker_initial_(SM_Hsm * const me);
+
+/* TOP-initial */
+static SM_StatePtr SM_Linker_TOP_initial(SM_Hsm * const me);
 
 /* SM_Linker_active */
 static SM_StatePtr SM_Linker_active_init_(SM_Hsm * const me);
@@ -52,7 +48,7 @@ static SM_HsmState SM_Linker_transBusy = {
     (SM_StateHandler)&SM_Linker_transBusy_   /* handler_ */
 };
 
-static SM_StatePtr SM_Linker_initial_(SM_Hsm * const me) {
+static SM_StatePtr SM_Linker_TOP_initial(SM_Hsm * const me) {
     (void)me;
     return _SM_INIT(&SM_Linker_active);
 }
@@ -251,11 +247,13 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me, SST_Evt const * const
                 SM_LinkMsg_isInRetry(tx) || SM_LinkMsg_isDeferred(tx) ||
                 SM_LinkMsg_isAckMsg(tx)
             ) {
-                SM_ALLEGE(SM_Linker_deferFront_(ao,
-                                          &ao->genericDeferMsgQueue, tx));
+                SM_ALLEGE(
+                    SM_Linker_deferFront_(ao, &ao->genericDeferMsgQueue, tx)
+                );
             } else {
-                SM_ALLEGE(SM_Linker_deferMsg_(ao,
-                                          &ao->genericDeferMsgQueue, tx));
+                SM_ALLEGE(
+                    SM_Linker_deferMsg_(ao, &ao->genericDeferMsgQueue, tx)
+                );
             }
             return _SM_HANDLED();
         }
@@ -282,7 +280,7 @@ void SM_Linker_ctor(SM_Linker *me,
     SM_REQUIRE(deferSto != NULL && deferSize > 0U);
     SST_EQueue_init(&me->genericDeferMsgQueue, deferSto, deferSize);
     me->seqIter = 0U;
-    SST_Task_ctor(&me->super, SM_Linker_taskInit_, SM_Linker_dispatch_);
+    SST_Task_ctor(&me->super, SM_Linker_init_, SM_Linker_dispatch_);
 }
 
 bool SM_Linker_mountDeferQ(SM_Linker *me,
@@ -293,10 +291,10 @@ bool SM_Linker_mountDeferQ(SM_Linker *me,
     return SM_LinkDeferTable_mount(&me->deferTbl, sto, capacity, isType);
 }
 
-static void SM_Linker_taskInit_(SST_Task *task, SST_Evt const *e) {
+static void SM_Linker_init_(SST_Task *task, SST_Evt const *e) {
     SM_Linker *me = (SM_Linker *)task;
     (void)e;
-    SM_Hsm_init_(&me->hsm, (SM_InitHandler)SM_Linker_initial_);
+    SM_Hsm_init_(&me->hsm, (SM_InitHandler)SM_Linker_TOP_initial);
 }
 
 static void SM_Linker_dispatch_(SST_Task *task, SST_Evt const *e) {

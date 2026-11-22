@@ -1,7 +1,8 @@
 # sm_link
 
-`include/` and `src/` contain the Linker AO core. `ports/` contains SST port
-support. `examples/` contains application wiring and the HDLC adapter;
+`include/` and `src/` contain the Linker AO core. `ports/` holds the
+platform-neutral `sm_port.h` plus bundled host SST ports under
+`ports/win32` and `ports/posix`. `examples/` contains application wiring and the HDLC adapter;
 the `sm_link` target does not link HDLC. Historical `tests/` sources are
 not built or registered and do not validate the current API.
 
@@ -30,7 +31,7 @@ The HSM still uses
 queue, a PendingTable and a DeferTable, each backed by caller-owned
 storage. HDLC instances and driver setup belong to the application.
 
-The bundled Win32 port provides `SST_newRef` and `SST_gc` in `ports/sst_port.c`,
+The bundled host ports provide `SST_newRef` and `SST_gc` in `ports/<host>/sst_port.c`,
 and exposes them alongside
 `SST_Task_defer`, `SST_Task_recall`, `SST_EQueue_peek` and
 `SST_EQueue_enterLIFO` through
@@ -62,12 +63,10 @@ application-owned.
 ## Event Contracts
 
 The four `SM_LINK_*` signal names in `sm_link_evt.h` describe semantics only.
-Define them as distinct `SST_Signal`-range integer constants in the owning
-AO's public EVT header, accounting for the application's shared signals.
-Compile `sm_linker.c` with that header via `SM_LINK_AO_EVT_HEADER` (a
-quoted include name for direct compilation, or an absolute header path in
-CMake). The AO and linker use the same selected definitions; the library
-provides no default values or offset.
+Define them as distinct `SST_Signal` constants in `app_signal_config.h`,
+which `sm_link_evt.h` includes directly — place it on the include path,
+accounting for the application's shared signal range. The AO and linker
+use the same definitions; the library provides no default values.
 
 `SM_Link_Evt.msg` points to opaque, protocol-defined message storage. The
 linker keeps that pointer and the object alive without interpreting its bytes.
@@ -243,8 +242,9 @@ disabled-assertion configurations. Include this module's headers plus sibling
 `sm_hsm/include`, `sm_sst/include`, the selected protocol header and the
 consumer's SST port directory.
 
-On Win32, unless the application supplies an `sm_sst` target or sets
-`SM_LINK_SST_PORT_DIR`, CMake uses the bundled port and SST C core.
+On Win32 and POSIX hosts, unless the application supplies an `sm_sst`
+target or sets `SM_LINK_SST_PORT_DIR`, CMake uses the matching bundled
+port and the SST C core; the POSIX port links pthreads.
 Call `SST_init()` once before starting tasks. Workers live until process
 exit. Do not post to an AO before its synchronous init has finished.
 `SST_Task_run()` uses application-provided `SST_onStart` and `SST_onIdle`.

@@ -5,8 +5,10 @@
 #include <stdint.h>
 #include "sst.h"
 
-/* Signal semantics only. The owning AO's public EVT header assigns the
- * distinct SST_Signal values, accounting for any shared signal range.
+/* Signal semantics are defined by this module; the numeric values are
+ * application-owned. Supply "app_signal_config.h" on the include path,
+ * assigning distinct SST_Signal constants for these four signals,
+ * accounting for any shared signal range with the app's other AOs:
  * SM_LINK_TRAN_MSG_SIG: outgoing message request (SM_Link_Evt, protocol message).
  * SM_LINK_TRAN_DONE_SIG: physical transmission complete (SM_LinkDoneEvt
  * whose ctx carries the completed TX event back to the AO).
@@ -14,6 +16,7 @@
  * ACK frames arrive on the same signal and are split by isAckMsg).
  * SM_LINK_RETRY_TIMEOUT_SIG: service pending retries while idle (SST_Evt suffices).
  */
+#include "app_signal_config.h"
 
 enum { SM_LINK_DEFAULT_RETRY_LIFE = 2 };
 /* Per-attempt ACK window in RETRY_TIMEOUT ticks. Sized for peer
