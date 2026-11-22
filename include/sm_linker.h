@@ -8,6 +8,7 @@
 #include "sm_link_evt.h"
 #include "sm_link_pending.h"
 #include "sm_link_defer.h"
+#include "bsp.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +20,7 @@ struct SM_Linker {
     SST_Task super;
     SM_Hsm hsm;
     uint8_t seqIter;
+    SST_TimeEvt retryTimeEvt;
     SST_EQueue genericDeferMsgQueue;
     SM_LinkPendingTable pendingTbl;
     SM_LinkDeferTable deferTbl;
@@ -42,7 +44,11 @@ void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg);
  * storage must outlive the linker. Start with SST_Task_start()
  * on &me->super; SST initializes the HSM to active -> transIdle.
  * Do not post before SST_Task_start() returns. TRAN_MSG and RECV_FRAME
- * must be SM_Link_Evt instances; RETRY_TIMEOUT can be a plain SST_Evt.
+ * must be SM_Link_Evt instances. RETRY_TIMEOUT is driven by the
+ * embedded retryTimeEvt, armed at task init to fire every
+ * BSP_TICKS_PER_SEC / 100 ticks — the application calls
+ * SST_TimeEvt_tick() at its BSP_TICKS_PER_SEC rate, and the division
+ * pins the retry service to a fixed 100 Hz.
  * TRAN_DONE is posted internally by the completion sink carrying the
  * completed TX. A busy TRAN_DONE belongs to the current
  * TX; idle TRAN_DONE and unknown signals are unhandled. */

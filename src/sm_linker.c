@@ -280,6 +280,8 @@ void SM_Linker_ctor(SM_Linker *me,
     SM_REQUIRE(deferSto != NULL && deferSize > 0U);
     SST_EQueue_init(&me->genericDeferMsgQueue, deferSto, deferSize);
     me->seqIter = 0U;
+    SST_TimeEvt_ctor(&me->retryTimeEvt, SM_LINK_RETRY_TIMEOUT_SIG,
+                     &me->super);
     SST_Task_ctor(&me->super, SM_Linker_init_, SM_Linker_dispatch_);
 }
 
@@ -294,6 +296,11 @@ bool SM_Linker_mountDeferQ(SM_Linker *me,
 static void SM_Linker_init_(SST_Task *task, SST_Evt const *e) {
     SM_Linker *me = (SM_Linker *)task;
     (void)e;
+    /* The arm interval divides the BSP tick rate down to the fixed
+     * 100 Hz retry cadence, so retryCtr counts ~10 ms windows whatever
+     * BSP_TICKS_PER_SEC is. */
+    SST_TimeEvt_arm(&me->retryTimeEvt,
+                    BSP_TICKS_PER_SEC / 100U, BSP_TICKS_PER_SEC / 100U);
     SM_Hsm_init_(&me->hsm, (SM_InitHandler)SM_Linker_TOP_initial);
 }
 
