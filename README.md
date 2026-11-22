@@ -2,8 +2,9 @@
 
 `include/` and `src/` contain the Linker AO core. `ports/` holds the
 platform-neutral `sm_port.h` plus bundled host SST ports under
-`ports/win32` and `ports/posix`. `examples/` contains application wiring and the HDLC adapter;
-the `sm_link` target does not link HDLC. Historical `tests/` sources are
+`ports/win32` and `ports/posix`. `examples/` builds two peer
+control-module images over UDP/HDLC (see "Peer Services"); the `sm_link`
+target itself does not link HDLC. Historical `tests/` sources are
 not built or registered and do not validate the current API.
 
 ## Behavior Ownership
@@ -62,11 +63,9 @@ application-owned.
 
 ## Event Contracts
 
-The four `SM_LINK_*` signal names in `sm_link_evt.h` describe semantics only.
-Define them as distinct `SST_Signal` constants in `app_signal_config.h`,
-which `sm_link_evt.h` includes directly — place it on the include path,
-accounting for the application's shared signal range. The AO and linker
-use the same definitions; the library provides no default values.
+The four `SM_LINK_*` signals in `sm_link_evt.h` are fixed constants —
+a closed vocabulary consumed only by the linker's own dispatch. The
+application continues its own signal enum from `SM_LINK_MAX_SIG`.
 
 `SM_Link_Evt.msg` points to opaque, protocol-defined message storage. The
 linker keeps that pointer and the object alive without interpreting its bytes.
@@ -155,9 +154,12 @@ payload carries the completed TX back, so registration runs in AO dispatch
 context. `TRAN_DONE` also tells the AO that the send path can accept
 another message. Encoder GC is a separate lifetime concern.
 
-The application supplies `SM_LINK_RETRY_TIMEOUT_SIG` (the agreed cadence is
-100 Hz). After each send completes, the linker reloads `retryCtr` to
-`SM_LINK_DEFAULT_RETRY_CTR`.
+The linker's embedded `retryTimeEvt` posts `SM_LINK_RETRY_TIMEOUT_SIG`
+every `BSP_TICKS_PER_SEC / 100` BSP ticks; the application's `bsp.h`
+supplies `BSP_TICKS_PER_SEC` and the division pins the retry service to
+a fixed 100 Hz whatever the real tick rate. After each send
+completes, the linker reloads `retryCtr`
+to `SM_LINK_DEFAULT_RETRY_CTR`.
 Each tick advances the countdown for all pending entries in both idle
 and busy. Once it reaches zero, the linker releases exhausted entries and
 reposts every due retry to the inbox. The countdown measures
@@ -209,31 +211,47 @@ remote order after abandonment or delayed copies. Abandoning a transfer does
 not prove non-delivery. HDLC Seq is not implicitly a TransferID. Receive-carrier lifetime
 remains with the application's event owner.
 
-## Win32 Loopback
+## Peer Services
 
-From the `sm_link` directory, in a Windows CMake environment:
+`examples/` builds two equal-status control-module images that exchange
+pendable commands over UDP/HDLC, exercising ACK, pending, retry and defer
+in both directions at once. Layout: `aos/sm_link` is the link AO (codec
+instances, UDP socket, receive-pump side thread, `trigMsgSending`
+backend); `aos/service` is the business AO (a cadence timer originating
+CMDs, the inbound delivery sink, and the process's `recvFrameProcess`,
+`deferFail`, `enterFail` policies); `proto/` is the process coupling
+surface (wire layout `Seq | RecID | Len | type | xferId | data`, the
+`SM_LinkMsg_*` port implementations, and the pooled carrier);
+`bsp/config/{local,remote}/bsp_addr.h` holds the two mirrored endpoint
+identities selected at configure time.
+
+Each build tree produces one image through the `SVC_PRESET` board preset:
 
 ```sh
-cmake -S . -B build-loopback -G Ninja -DSM_LINK_BUILD_EXAMPLES=ON
-cmake --build build-loopback
-./build-loopback/examples/sm_link_loopback.exe
+cmake -S . -B build-local  -DSM_LINK_BUILD_EXAMPLES=ON -DSVC_PRESET=local
+cmake --build build-local
+cmake -S . -B build-remote -DSM_LINK_BUILD_EXAMPLES=ON -DSVC_PRESET=remote
+cmake --build build-remote
 ```
 
-The example supplies its own event header and uses the bundled Win32 SST
-port. It sends two commands through an HDLC memory loopback, defers the
-second while the first is pending, recalls it after the ACK, then sends an
-INFO frame. No hardware is required.
+`local` binds 10.0.0.1:9001 with peer 10.0.0.2:9002; `remote` mirrors it.
+Both binaries land at `examples/Service` inside their build tree.
 
-`examples/protocol_template.h` defines an application-side reference layout:
-`Seq | RecID | Length | Payload`. COMMAND payload starts with `TransferID`;
-ACK payload is `OriginalRecID | TransferID`; INFO payload is
-application-defined. `Protocol_msgSize()`, `Protocol_buildMsg()`,
-`Protocol_updateMsgSeq()`, `Protocol_updateMsgTransferSeq()`,
-`Protocol_unpack()` and `Protocol_buildAck()` own that topology.
-`Protocol_readAckKey()` extracts the ACK key; the same file supplies
-`SM_LinkMsg_makeAck` along with the other `SM_LinkMsg_*` and
-`SM_LinkPendingTable_match*` IPort implementations. The example's IDs and payload rules are not part
-of the AO core.
+The intended link is two network namespaces over a veth pair so `tc
+netem` impairs only the lab path. `examples/scripts/netlab.sh` wraps the
+topology: `up` creates namespaces/addresses, `impair "loss 30%"` attaches
+netem per egress (second argument impairs the other direction, enabling
+asymmetric cases), `heal` clears qdiscs, `run <localBin> <remoteBin>`
+execs both peers, `down` tears down. It needs root for the netns
+operations; a rootless run works inside `unshare -Urmn` with the same
+subcommands.
+
+Each service emits a pendable CMD once per second; the peer ACKs it and
+delivers it to its service AO, which prints the received type/xferId.
+Under loss, retries re-send the frame after `TRAN_DONE` tracked it in the
+pending table; a lost ACK produces a retransmitted CMD, so receivers may
+log duplicate xferIds — duplicates are expected, the link guarantees
+delivery effort, not dedup or order.
 
 ## Static Checks
 
