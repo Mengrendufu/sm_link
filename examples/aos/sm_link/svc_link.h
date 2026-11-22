@@ -12,8 +12,8 @@
 #include "hdlc_framing.h"
 
 enum {
-    SVC_LINK_INBOX_LEN = 8,
-    SVC_LINK_GEN_DEFER_LEN = 8,
+    SVC_LINK_INBOX_LEN = 16,
+    SVC_LINK_GEN_DEFER_LEN = 16,
     SVC_LINK_PENDING_LEN = 4,
     SVC_LINK_DEFER_EP_NUM = 1,
     SVC_LINK_CMD_DEFER_LEN = 4,

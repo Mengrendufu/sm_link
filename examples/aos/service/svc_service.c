@@ -18,6 +18,7 @@ static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e);
 void SvcService_ctor(SvcService *me) {
     SM_REQUIRE(me != NULL);
     me->xferIter = 0U;
+    me->rnd = 0x9E3779B9U; /* fixed seed: both peers mirror the burst shape */
     SST_TimeEvt_ctor(&me->beat, SVC_BEAT_SIG, &me->super);
     SST_Task_ctor(&me->super, SvcService_init_, SvcService_dispatch_);
 }
@@ -33,26 +34,34 @@ void SvcService_start(SvcService *me, SST_TaskPrio prio) {
 static void SvcService_init_(SST_Task *task, SST_Evt const *e) {
     SvcService *me = (SvcService *)task;
     (void)e;
-    /* one CMD per second keeps both directions exercised */
-    SST_TimeEvt_arm(&me->beat,
-                    (SST_TCtr)BSP_TICKS_PER_SEC,
-                    (SST_TCtr)BSP_TICKS_PER_SEC);
+    /* the first one-shot beat; dispatch re-arms each randomized cadence */
+    SST_TimeEvt_arm(&me->beat, (SST_TCtr)BSP_TICKS_PER_SEC, 0U);
 }
 
 static void SvcService_dispatch_(SST_Task *task, SST_Evt const *e) {
     SvcService *me = (SvcService *)task;
     switch (e->sig) {
         case SVC_BEAT_SIG: {
-            SvcCarrier * const c = svcCarrier_new();
-            uint8_t const data[2] = { me->xferIter, 0xA5U };
-            SM_ALLEGE(SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_CMD,
-                                   me->xferIter, data, sizeof data));
-            ++me->xferIter;
-            SM_Linker_msgMount(&c->evt, c->raw);
-            c->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
-            /* The post transfers this AO's carrier reference to the
-             * link inbox. */
-            SST_Task_post(&svcLink.linker.super, &c->evt.super);
+            uint8_t burst;
+            me->rnd = me->rnd * 1103515245U + 12345U;
+            burst = (uint8_t)(1U + ((me->rnd >> 16) % 6U)); /* 1..6 CMDs */
+            printf("svc: burst %u\n", (unsigned)burst);
+            while (burst-- != 0U) {
+                SvcCarrier * const c = svcCarrier_new();
+                uint8_t const data[2] = { me->xferIter, 0xA5U };
+                SM_ALLEGE(SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_CMD,
+                                       me->xferIter, data, sizeof data));
+                ++me->xferIter;
+                SM_Linker_msgMount(&c->evt, c->raw);
+                c->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
+                /* The post transfers this AO's carrier reference to the
+                 * link inbox. */
+                SST_Task_post(&svcLink.linker.super, &c->evt.super);
+            }
+            /* Randomized one-shot cadence, ~100-600 ms, keeps defer and
+             * retry under irregular pressure. */
+            SST_TimeEvt_arm(&me->beat,
+                            (SST_TCtr)(10U + ((me->rnd >> 20) % 51U)), 0U);
             break;
         }
         case SVC_RECV_SIG: {
