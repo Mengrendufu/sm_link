@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: WTFPL */
 #include "sm_link_pending.h"
+#include "sm_link_msg.h"
 #include "sm_assert.h"
 
 SM_DEFINE_MODULE("sm_link_pending")
@@ -59,15 +60,16 @@ void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
         SM_Link_Evt *retryEvt = NULL;
         SM_Link_Evt *evt = (SM_Link_Evt *)me->sto[i];
         if (evt != NULL) {
-            if (evt->retryCtr != 0U) {
-                --evt->retryCtr;
+            if (evt->msg.retryCtr != 0U) {
+                --evt->msg.retryCtr;
             }
-            if (evt->retryCtr == 0U) {
+            if (evt->msg.retryCtr == 0U) {
                 me->sto[i] = NULL;
-                if (evt->retryLeft == 0U) {
+                if (evt->msg.retryLeft == 0U) {
                     ended = evt;
                 } else {
-                    --evt->retryLeft;
+                    --evt->msg.retryLeft;
+                    SM_LinkMsg_setInRetry(evt, true);
                     retryEvt = evt;
                 }
             }

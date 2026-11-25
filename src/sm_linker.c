@@ -1,4 +1,12 @@
-/* SPDX-License-Identifier: WTFPL */
+//============================================================================
+// Copyright (C) 2026 Sunny Matato
+//
+// This program is free software. It comes without any warranty, to
+// the extent permitted by applicable law. You can redistribute it
+// and/or modify it under the terms of the Do What The Fuck You Want
+// To Public License, Version 2, as published by Sam Hocevar.
+// See http://www.wtfpl.net/ for more details.
+//============================================================================
 #include <stddef.h>
 #include "sm_port.h"
 #include "sm_linker.h"
@@ -265,10 +273,10 @@ static SM_RetState SM_Linker_transBusy_(SM_Hsm * const me, SST_Evt const * const
 
 void SM_Linker_msgMount(SM_Link_Evt *evt, void const *msg) {
     SM_REQUIRE(evt != NULL && msg != NULL);
-    evt->msg = msg;
-    evt->retryCtr = 0U;
-    evt->retryLeft = SM_LINK_DEFAULT_RETRY_LIFE;
-    evt->deferred = 0U;
+    evt->msg.raw = msg;
+    evt->msg.retryCtr = 0U;
+    evt->msg.retryLeft = SM_LINK_DEFAULT_RETRY_LIFE;
+    evt->msg.characteristics = 0U;
 }
 
 void SM_Linker_ctor(SM_Linker *me,
