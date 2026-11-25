@@ -23,10 +23,18 @@ target_include_directories(sm_link PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     ${CMAKE_CURRENT_SOURCE_DIR}/ports)
 option(SM_LINK_BUILD_EXAMPLES "Build the sm_link examples" OFF)
-if(SM_LINK_BUILD_EXAMPLES AND (TARGET sm_sst OR SM_LINK_SST_PORT_DIR))
+set(SM_LINK_PORT_HEADER "" CACHE FILEPATH "Custom SmLink port header (empty uses SST)")
+if(SM_LINK_BUILD_EXAMPLES AND (SM_LINK_PORT_HEADER OR TARGET sm_sst OR SM_LINK_SST_PORT_DIR))
     message(FATAL_ERROR "The examples require a bundled SST port")
 endif()
-if(TARGET sm_sst)
+if(SM_LINK_PORT_HEADER)
+    get_filename_component(sm_link_port_header "${SM_LINK_PORT_HEADER}" ABSOLUTE
+        BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(NOT EXISTS "${sm_link_port_header}" OR IS_DIRECTORY "${sm_link_port_header}")
+        message(FATAL_ERROR "SmLink port header not found: ${sm_link_port_header}")
+    endif()
+    target_compile_definitions(sm_link PUBLIC "SM_LINK_PORT_HEADER=\"${sm_link_port_header}\"")
+elseif(TARGET sm_sst)
     target_link_libraries(sm_link PUBLIC sm_sst)
 else()
     set(SM_LINK_SST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sm_sst"

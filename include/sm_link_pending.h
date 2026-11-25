@@ -12,7 +12,7 @@
 
 //============================================================================
 #include <stddef.h>
-#include "sm_link_evt.h"
+#include "sm_link_msg.h"
 
 //============================================================================
 typedef struct {
@@ -31,11 +31,11 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
                                SM_Link_Evt const *evt);
 
 void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
-                                       SM_LinkPendingSink_MsgOps retry,
-                                       SM_LinkPendingSink_MsgOps endDrop);
+                                       SM_LinkPending_Sink_MsgOps retry,
+                                       SM_LinkPending_Sink_MsgOps endDrop);
 
 SM_Link_Evt const *SM_LinkPendingTable_match(
-    SM_LinkPendingTable *me, SM_Link_Evt const *key,
+    SM_LinkPendingTable *me, SM_Link_Evt const *ack,
     IMsgIdentify_Sink_MatchInst match);
 
 #endif // SM_LINK_PENDING_H_

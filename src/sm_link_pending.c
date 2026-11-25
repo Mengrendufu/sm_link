@@ -1,6 +1,5 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include "sm_link_pending.h"
-#include "sm_link_msg.h"
 #include "sm_assert.h"
 
 SM_DEFINE_MODULE("sm_link_pending")
@@ -22,38 +21,34 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
                                SM_Link_Evt const *evt)
 {
     size_t i;
-    bool entered = false;
-    bool duplicate = false;
+    size_t freeSlot;
     SM_REQUIRE(me != NULL);
     SM_REQUIRE(evt != NULL);
-    (void)SST_newRef(&evt->super);
+    freeSlot = me->size;
     for (i = 0U; i < me->size; ++i) {
-        if (me->sto[i] == evt) {
-            duplicate = true;
-            break;
+        SM_Link_Evt const *entry = me->sto[i];
+        if (entry == evt) {
+            SM_REQUIRE(entry != evt);
+            return false;
         }
-        if (me->sto[i] == NULL) {
-            me->sto[i] = evt;
-            entered = true;
-            break;
+        if (entry == NULL && freeSlot == me->size) {
+            freeSlot = i;
         }
     }
-    /* A live table entry may never re-enter; callers must not report a
-     * transfer as freshly completed while it is still tracked. */
-    SM_REQUIRE(!duplicate);
-    if (!entered) {
-        SST_gc(&evt->super);
+    if (freeSlot == me->size) {
+        return false;
     }
-    return entered;
+    SM_LINK_EVT_RETAIN(&evt->super);
+    me->sto[freeSlot] = evt;
+    return true;
 }
 
 void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
-                                       SM_Linker *linker,
-                                       SM_LinkPendingSink_MsgOps retry,
-                                       SM_LinkPendingSink_MsgOps endDrop)
+                                       SM_LinkPending_Sink_MsgOps retry,
+                                       SM_LinkPending_Sink_MsgOps endDrop)
 {
     size_t i;
-    SM_REQUIRE(me != NULL && linker != NULL);
+    SM_REQUIRE(me != NULL);
     SM_REQUIRE(retry != NULL && endDrop != NULL);
     for (i = 0; i < me->size; ++i) {
         SM_Link_Evt const *ended = NULL;
@@ -75,25 +70,25 @@ void SM_LinkPendingTable_retryTraverse(SM_LinkPendingTable *me,
             }
         }
         if (retryEvt != NULL) {
-            retry(linker, retryEvt);
+            retry(retryEvt);
         }
         if (ended != NULL) {
-            endDrop(linker, ended);
+            endDrop(ended);
         }
     }
 }
 
 SM_Link_Evt const *SM_LinkPendingTable_match(
     SM_LinkPendingTable *me,
-    SM_Link_Evt const *key,
-    SM_LinkPendingSink_MsgMatch match)
+    SM_Link_Evt const *ack,
+    IMsgIdentify_Sink_MatchInst match)
 {
     SM_Link_Evt const *found = NULL;
     size_t i;
     SM_REQUIRE(me != NULL && match != NULL);
     for (i = 0; i < me->size; ++i) {
         SM_Link_Evt const *entry = me->sto[i];
-        if (entry != NULL && match(entry, key)) {
+        if (entry != NULL && match(ack, entry)) {
             me->sto[i] = NULL;
             found = entry;
             break;

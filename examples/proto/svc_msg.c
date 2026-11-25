@@ -1,8 +1,8 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include "svc_msg.h"
 #include <string.h>
 #include "svc_carrier.h"
-#include "sm_linker.h"
+#include "sm_link_msg.h"
 #include "sm_assert.h"
 
 SM_DEFINE_MODULE("svc_msg")
@@ -56,49 +56,45 @@ uint8_t const *SvcMsg_dataOf(void const *msg, uint8_t *len) {
 }
 
 bool SvcMsg_isCmd(SM_Link_Evt const *evt) {
-    return SvcMsg_typeOf(evt->msg) == SVC_MSG_CMD;
+    return SvcMsg_typeOf(evt->msg.raw) == SVC_MSG_CMD;
 }
 
-/* ---- sm_link required ports ---------------------------------------- */
-
-bool SM_LinkMsg_isPendable(SM_Link_Evt const *evt) {
-    uint8_t const type = SvcMsg_typeOf(evt->msg);
-    return type == SVC_MSG_CMD || type == SVC_MSG_URG;
+void SvcMsg_prepare(SM_Link_Evt *evt, void const *raw) {
+    uint8_t type;
+    SM_REQUIRE(evt != NULL && raw != NULL);
+    evt->msg.raw = raw;
+    evt->msg.retryCtr = 0U;
+    evt->msg.retryLeft = SM_LINK_DEFAULT_RETRY_LIFE;
+    evt->msg.characteristics = 0U;
+    type = SvcMsg_typeOf(raw);
+    SM_LinkMsg_setAck(evt, type == SVC_MSG_ACK);
+    SM_LinkMsg_setPendable(evt, type == SVC_MSG_CMD || type == SVC_MSG_URG);
+    SM_LinkMsg_setDeferrable(evt, type == SVC_MSG_CMD);
 }
 
-bool SM_LinkMsg_isAckMsg(SM_Link_Evt const *evt) {
-    return SvcMsg_typeOf(evt->msg) == SVC_MSG_ACK;
-}
-
-/* Pending-table entry vs received ACK frame: a pendable type and an
- * ACK sharing the transfer id ends the transfer. */
-bool SM_LinkMsg_match(SM_Link_Evt const *msg1,
-                      SM_Link_Evt const *msg2)
+// Pending-table entry vs received ACK frame: a pendable type and an
+// ACK sharing the transfer id ends the transfer.
+bool SvcMsg_matchAck(SM_Link_Evt const *ack, SM_Link_Evt const *pending)
 {
-    return SM_LinkMsg_isPendable(msg1) &&
-           SvcMsg_typeOf(msg2->msg) == SVC_MSG_ACK &&
-           SvcMsg_xferOf(msg1->msg) == SvcMsg_xferOf(msg2->msg);
+    return SvcMsg_xferOf(ack->msg.raw) == SvcMsg_xferOf(pending->msg.raw);
 }
 
-/* ACK factory: fresh carrier, ACK payload echoes the pendable frame's
- * transfer id. The returned event transfers to the linker's inbox
- * when posted. */
-SM_Link_Evt const *SM_LinkMsg_makeAck(SM_Link_Evt const *frame) {
-    SvcCarrier *c;
-    if (!SM_LinkMsg_isPendable(frame)) {
-        return NULL;
-    }
-    c = svcCarrier_new();
+// ACK factory: fresh carrier, ACK payload echoes the pendable frame's
+// transfer id. The returned event transfers to the linker's inbox
+// when posted.
+SM_Link_Evt const *SvcMsg_makeAck(SM_Link_Evt const *frame) {
+    SvcCarrier *c = svcCarrier_new();
     SM_ALLEGE(SvcMsg_build(c->raw, sizeof c->raw, SVC_MSG_ACK,
-                           SvcMsg_xferOf(frame->msg), NULL, 0U));
-    SM_Linker_msgMount(&c->evt, c->raw);
+                           SvcMsg_xferOf(frame->msg.raw), NULL, 0U));
+    SvcMsg_prepare(&c->evt, c->raw);
+    c->evt.ctx = frame->ctx;
     c->evt.super.sig = SM_LINK_TRAN_MSG_SIG;
     return &c->evt;
 }
 
-/* evt.msg points into the event's own carrier block; the pool
- * reference machinery reclaims the whole block, so there is no
- * separate msg segment to release here. */
-void SM_LinkMsg_pldGc(SM_Link_Evt const *evt) {
+// evt.msg.raw points into the event's own carrier block; the pool
+// reference machinery reclaims the whole block, so there is no
+// separate msg segment to release here.
+void SM_Link_MsgIO_pldGc(SM_Link_Evt const *evt) {
     (void)evt;
 }

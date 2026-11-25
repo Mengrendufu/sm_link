@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include "sst.h"
 
 #if (SST_EVT_POOL_NUM > 0U)

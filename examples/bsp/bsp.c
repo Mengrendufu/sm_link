@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include "bsp.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -11,8 +11,8 @@
 
 SM_DEFINE_MODULE("bsp")
 
-/* The BSP tick driver: one side thread feeding SST_TimeEvt_tick at the
- * board's BSP_TICKS_PER_SEC rate; all AO time events derive from it. */
+// The BSP tick driver: one side thread feeding SST_TimeEvt_tick at the
+// board's BSP_TICKS_PER_SEC rate; all AO time events derive from it.
 static void *BSP_tick_(void *arg) {
     struct timespec const tick = {
         0, 1000000000L / (long)BSP_TICKS_PER_SEC
@@ -31,7 +31,7 @@ void BSP_tickStart(void) {
     (void)pthread_detach(t);
 }
 
-/* Assert fault handlers the application must supply. */
+// Assert fault handlers the application must supply.
 void SM_onAssert(char const *module, int label) {
     fprintf(stderr, "sm_assert %s:%d\n", module, label);
     abort();
@@ -42,7 +42,7 @@ void DBC_fault_handler(char const *module, int label) {
     abort();
 }
 
-/* Hooks the SST port expects the application to provide. */
+// Hooks the SST port expects the application to provide.
 void SST_onStart(void) {
 }
 

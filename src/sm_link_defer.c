@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include "sm_link_defer.h"
 #include "sm_assert.h"
 
@@ -15,18 +15,19 @@ void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
 }
 
 bool SM_LinkDeferTable_mount(SM_LinkDeferTable *me,
-                             SST_Evt const **qSto, size_t capacity,
-                             SM_LinkDeferMount_Match isType)
+                             SM_LinkEvtBase const **qSto, size_t capacity,
+                             SM_Link_IsDeferType isDeferType)
 {
     SM_LinkDeferQ *ep;
-    SM_REQUIRE(me != NULL && isType != NULL);
+    SM_REQUIRE(me != NULL && isDeferType != NULL);
     SM_REQUIRE(qSto != NULL && capacity > 0U);
     if (me->cnt >= me->size) {
         return false;
     }
     ep = &me->sto[me->cnt++];
-    SST_EQueue_init(&ep->queue, qSto, capacity);
-    ep->isType = isType;
+    SM_LINK_QUEUE_INIT(&ep->queue, qSto, capacity);
+    ep->isDeferType = isDeferType;
+    ep->front = NULL;
     return true;
 }
 
@@ -36,7 +37,7 @@ SM_LinkDeferQ *SM_LinkDeferTable_find(SM_LinkDeferTable *me,
     size_t i;
     SM_REQUIRE(me != NULL && evt != NULL);
     for (i = 0U; i < me->cnt; ++i) {
-        if (me->sto[i].isType(evt)) {
+        if (me->sto[i].isDeferType(evt)) {
             return &me->sto[i];
         }
     }

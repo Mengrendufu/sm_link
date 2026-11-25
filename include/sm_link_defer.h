@@ -13,7 +13,6 @@
 //============================================================================
 #include <stdbool.h>
 #include <stddef.h>
-#include "sst.h"
 #include "sm_link_evt.h"
 
 // IMount ====================================================================
@@ -22,8 +21,9 @@ typedef bool (*SM_Link_IsDeferType)(SM_Link_Evt const *evt);
 //============================================================================
 // defer queue of specific deferrable msg
 typedef struct {
-    SST_EQueue queue;
+    SM_LinkEQueue queue;
     SM_Link_IsDeferType isDeferType; // mounted when constructed
+    SM_Link_Evt const *front; // Non-owning; current TX or recalled successor.
 } SM_LinkDeferQ;
 
 // aggregation table of defer queue
@@ -38,7 +38,7 @@ void SM_LinkDeferTable_ctor(SM_LinkDeferTable *me,
                             SM_LinkDeferQ *sto, size_t size);
 
 bool SM_LinkDeferTable_mount(SM_LinkDeferTable *me,
-                             SST_Evt const **qSto, size_t capacity,
+                             SM_LinkEvtBase const **qSto, size_t capacity,
                              SM_Link_IsDeferType isDeferType);
 
 SM_LinkDeferQ *SM_LinkDeferTable_find(SM_LinkDeferTable *me,

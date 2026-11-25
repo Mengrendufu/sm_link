@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -75,8 +75,8 @@ static bool post_lifo(void *ctx, SM_LinkEvt const *e) {
     return accepted;
 }
 
-/* Type adapters belong to the link application, not the generic sidecar.
- * Do not cast typed function pointers or typed pointer arrays to void **. */
+// Type adapters belong to the link application, not the generic sidecar.
+// Do not cast typed function pointers or typed pointer arrays to void **.
 static void defer_retain(void *ctx, void const *e) {
     retain(ctx, e);
 }
@@ -108,7 +108,7 @@ static void event_init(Event *e, uint8_t id, uint8_t recID, bool ordered) {
     memset(e, 0, sizeof(*e));
     e->refs = 1;
     e->expires = 1000;
-    e->payload[0] = id; /* Test-only transfer identity, NOT a library schema. */
+    e->payload[0] = id; // Test-only transfer identity, NOT a library schema.
     e->payload[1] = 0x7E;
     e->payload[2] = 0x7D;
     SM_LinkMsg_ctor(&e->super, 0x7E, recID, e->payload, 3, ordered);
@@ -168,13 +168,13 @@ static void test_objects(void) {
     CHECK(SM_Defer_recall(&defer));
     CHECK(q.items[0] == &a.super.super);
     release(NULL, pop(&q));
-    CHECK(SM_Defer_defer(&defer, &a.super.super)); /* Ring wraparound. */
+    CHECK(SM_Defer_defer(&defer, &a.super.super)); // Ring wraparound.
     CHECK(SM_Defer_recall(&defer));
     CHECK(q.items[0] == &b.super.super);
     release(NULL, pop(&q));
     CHECK(SM_Defer_recall(&defer));
     release(NULL, pop(&q));
-    release(NULL, pop(&q)); /* C stayed behind each recalled event. */
+    release(NULL, pop(&q)); // C stayed behind each recalled event.
     CHECK(!SM_Defer_recall(&defer));
 
     q.lifo = false;
@@ -210,11 +210,11 @@ static void test_objects(void) {
     CHECK(SM_LinkPendingTable_retryCheck(&table, due, sink) == NULL);
     taken = SM_LinkPendingTable_ackCheck(&table, &ack.super.super, matcher);
     release(NULL, taken);
-    CHECK(a.refs == 2); /* Caller plus queued retry, even after ACK removal. */
+    CHECK(a.refs == 2); // Caller plus queued retry, even after ACK removal.
     CHECK(SM_LinkPendingTable_enter(&table, &b.super.super, 2));
     SM_LinkPendingTable_retryDone(&table, &a.super.super);
     CHECK(SM_LinkPendingTable_msgIsPending(&table, &b.super.super));
-    release(NULL, pop(&q)); /* Stale retry cannot affect the reused slot. */
+    release(NULL, pop(&q)); // Stale retry cannot affect the reused slot.
     CHECK(SM_LinkPendingTable_remove(&table, &b.super.super));
     CHECK(SM_LinkPendingTable_enter(&table, &a.super.super, 2));
     taken = SM_LinkPendingTable_takeExpired(&table, due);
@@ -231,7 +231,7 @@ static void test_objects(void) {
     CHECK(a.gc == 1 && b.gc == 1 && c.gc == 1 && ack.gc == 1);
 }
 
-/* Real HDLC and concrete storage behind the unchanged HSM virtual boundary. */
+// Real HDLC and concrete storage behind the unchanged HSM virtual boundary.
 typedef struct {
     SM_Linker super;
     SM_LinkPendingTable pending;
@@ -430,12 +430,12 @@ static void received(void *ctx, HdlcDecoderFrame *frame) {
     CHECK(SM_LinkMsg_fromFrame(&evt->super, frame));
     CHECK(evt->super.pldLen == 3);
     if (evt->super.recID == 0xA1) {
-        evt->super.super.sig = SM_LINK_RECV_ACK; /* Before event publication. */
+        evt->super.super.sig = SM_LINK_RECV_ACK; // Before event publication.
     }
     CHECK(post(&a->active, &evt->super.super));
     release(NULL, &evt->super.super);
-    /* Static non-reused carriers remain valid through each queued event.
-     * A production carrier owner would recycle it when that event is GC'd. */
+    // Static non-reused carriers remain valid through each queued event.
+    // A production carrier owner would recycle it when that event is GC'd.
 }
 static void app_init(App *a, size_t raw_capacity) {
     SM_LinkHdlcConfig config;
@@ -485,7 +485,7 @@ static void transmit(App *a, bool deliver) {
         CHECK(++guard < 522);
         SM_LinkHdlc_encodeStep(&a->hdlc);
     }
-    CHECK(a->super.sending != NULL); /* READY did not pretend physical done. */
+    CHECK(a->super.sending != NULL); // READY did not pretend physical done.
     size = a->wire_size;
     memcpy(wire, a->wire, size);
     a->wire_size = 0;
@@ -513,23 +513,23 @@ static void test_hdlc_hsm_roundtrip(void) {
     CHECK(post(&a.active, &first.super.super));
     release(NULL, &first.super.super);
     drain(&a);
-    CHECK(!SM_LinkHdlc_send(&a.hdlc, &next.super)); /* Busy preserves raw. */
+    CHECK(!SM_LinkHdlc_send(&a.hdlc, &next.super)); // Busy preserves raw.
     CHECK(post(&a.active, &next.super.super));
     release(NULL, &next.super.super);
     drain(&a);
     CHECK(a.normal.count == 1);
-    transmit(&a, true);  /* Data accepted; ACK now transmitting. */
+    transmit(&a, true);  // Data accepted; ACK now transmitting.
     CHECK(a.delivered == 1 && a.ordered.count == 1);
-    transmit(&a, false); /* Lose first ACK. */
+    transmit(&a, false); // Lose first ACK.
     CHECK(first.gc == 0 && a.acknowledged == 0);
     a.now = 10;
     control(&a, SM_LINK_RETRY_TIMEOUT);
     control(&a, SM_LINK_RETRY_TIMEOUT);
     CHECK(a.active.count == 1);
     drain(&a);
-    transmit(&a, true);  /* Retry filtered, but ACK still produced. */
+    transmit(&a, true);  // Retry filtered, but ACK still produced.
     CHECK(a.filtered == 1 && a.delivered == 1);
-    transmit(&a, true);  /* ACK retires first; next is recalled and starts. */
+    transmit(&a, true);  // ACK retires first; next is recalled and starts.
     CHECK(first.gc == 1 && a.owner == &next && a.acknowledged == 1);
     transmit(&a, true);
     transmit(&a, true);
@@ -564,7 +564,7 @@ static void test_codec_limits(void) {
     CHECK(a.ready == 1 && a.raw[2] == 0);
     release(NULL, &too_big.super.super);
 
-    /* Reconstruction is safe here: no pending/deferred/TX work or RX input. */
+    // Reconstruction is safe here: no pending/deferred/TX work or RX input.
     app_init(&a, sizeof(a.raw));
     memset(payload, 0x7E, sizeof(payload));
     SM_LinkMsg_ctor(&maximum, 0x7D, 0x7E, payload, 255, false);

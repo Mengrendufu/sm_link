@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -13,8 +13,8 @@
     } \
 } while (0)
 
-/* A single-threaded test AO. These queues/pending slots are test doubles, not
- * production SST adapters. Refcounts model distinct AO/defer/pending/TX refs. */
+// A single-threaded test AO. These queues/pending slots are test doubles, not
+// production SST adapters. Refcounts model distinct AO/defer/pending/TX refs.
 typedef struct {
     SM_LinkEvt super;
     unsigned id;
@@ -301,8 +301,8 @@ static void rejected(SM_Linker *me, SM_LinkEvt const *e,
     Msg const *m = (Msg const *)e;
     ++t->rejected;
     t->reject_reason = reason;
-    /* This test policy refuses new requests and drops their unused gate.
-     * Retry refusal requires a separate production retry/retirement policy. */
+    // This test policy refuses new requests and drops their unused gate.
+    // Retry refusal requires a separate production retry/retirement policy.
     CHECK(m->attempts == 0);
     if (m->domain != 0 && t->owner[m->domain - 1] == m) {
         recall_msg_x(me, e);
@@ -437,20 +437,20 @@ static void test_late_ack_and_reserved_gate(void) {
     submit(&t, &blocker);
     drain(&t);
     control(&t, SM_LINK_RETRY_TIMEOUT, 10);
-    drain(&t); /* X1's retry is now in the normal defer queue. */
+    drain(&t); // X1's retry is now in the normal defer queue.
     control(&t, SM_LINK_RECV_ACK, 1);
     CHECK(x1.gc == 0 && t.owner[0] == &x2);
-    drain(&t); /* X2 moves to normal defer but retains its reserved gate. */
+    drain(&t); // X2 moves to normal defer but retains its reserved gate.
     submit(&t, &x3);
     drain(&t);
     control(&t, SM_LINK_TRAN_DONE, 0);
-    drain(&t); /* Stale X1 skipped; X2 can start, X3 cannot overtake. */
+    drain(&t); // Stale X1 skipped; X2 can start, X3 cannot overtake.
     CHECK(x1.gc == 1 && x1.attempts == 1);
     CHECK(t.starts[2] == 2);
     control(&t, SM_LINK_TRAN_DONE, 0);
     drain(&t);
     CHECK(t.ordered[0].count == 1);
-    control(&t, SM_LINK_RECV_ACK, 1); /* Duplicate ACK must not release X2. */
+    control(&t, SM_LINK_RECV_ACK, 1); // Duplicate ACK must not release X2.
     CHECK(t.owner[0] == &x2 && t.acknowledged == 1);
     control(&t, SM_LINK_RECV_ACK, 2);
     drain(&t);
@@ -477,7 +477,7 @@ static void test_retirement_during_tx(void) {
     control(&t, SM_LINK_TRAN_DONE, 0);
     CHECK(x.gc == 1);
     drain(&t);
-    control(&t, SM_LINK_RECV_ACK, 2); /* ACK may precede local done dispatch. */
+    control(&t, SM_LINK_RECV_ACK, 2); // ACK may precede local done dispatch.
     CHECK(other.gc == 0 && other.refs == 1);
     control(&t, SM_LINK_TRAN_DONE, 0);
     CHECK(other.gc == 1);
@@ -523,7 +523,7 @@ static void test_receive_and_refusal(void) {
     control(&independent, SM_LINK_RECV_ACK, 5);
     CHECK(alone.gc == 1);
     control(&t, 999, 0);
-    control(&t, SM_LINK_TRAN_DONE, 0); /* Unhandled idle completion. */
+    control(&t, SM_LINK_TRAN_DONE, 0); // Unhandled idle completion.
     control(&t, SM_LINK_RECV_ACK, 1);
     CHECK(x1.gc == 1 && t.rejected == 3);
 }

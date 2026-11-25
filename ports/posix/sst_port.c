@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: WTFPL */
+// SPDX-License-Identifier: WTFPL
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -24,7 +24,7 @@ void SST_init(void) {
 }
 
 void SST_start(void) {
-    /* The application owns pool storage and registration. */
+    // The application owns pool storage and registration.
 }
 
 void SST_Port_enterCritical(void) {
@@ -69,7 +69,7 @@ void SST_Task_setPrio(SST_Task *me, SST_TaskPrio prio) {
         (void)sem_destroy(&me->wake);
         abort();
     }
-    /* The worker and its semaphore live until process exit. */
+    // The worker and its semaphore live until process exit.
     (void)pthread_detach(thread);
 }
 
@@ -118,8 +118,13 @@ void SST_EQueue_init(SST_EQueue *me, SST_Evt const **sto, size_t size) {
 
 bool SST_Task_defer(SST_Task const *me, SST_EQueue *queue,
                    SST_Evt const *evt) {
-    SM_REQUIRE(me != NULL && queue != NULL && evt != NULL);
+    SM_REQUIRE(me != NULL);
     (void)me;
+    return SST_EQueue_enterFIFO(queue, evt);
+}
+
+bool SST_EQueue_enterFIFO(SST_EQueue *queue, SST_Evt const *evt) {
+    SM_REQUIRE(queue != NULL && evt != NULL);
     if (queue->nUsed == queue->end + 1U) {
         return false;
     }
@@ -134,9 +139,9 @@ bool SST_EQueue_enterLIFO(SST_EQueue *me, SST_Evt const *evt) {
     if (me->nUsed == me->end + 1U) {
         return false;
     }
-    /* LIFO insert claims the free slot one step ahead of tail, so the
-     * next recall returns this event before the previously queued
-     * entries. */
+    // LIFO insert claims the free slot one step ahead of tail, so the
+    // next recall returns this event before the previously queued
+    // entries.
     me->tail = me->tail == me->end ? 0U : me->tail + 1U;
     me->sto[me->tail] = SST_newRef(evt);
     ++me->nUsed;
@@ -158,7 +163,7 @@ bool SST_Task_recall(SST_Task *me, SST_EQueue *queue) {
 
     SST_PORT_CRIT_ENTRY();
     SM_REQUIRE(me->nUsed <= me->end);
-    /* Pop moves tail down; posting at the front moves it up. */
+    // Pop moves tail down; posting at the front moves it up.
     me->tail = me->tail == me->end ? 0U : me->tail + 1U;
     me->qBuf[me->tail] = SST_newRef(evt);
     ++me->nUsed;

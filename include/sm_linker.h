@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include "sm_hsm.h"
 #include "sm_link_evt.h"
+#include "sm_link_msg.h"
 #include "sm_link_pending.h"
 #include "sm_link_defer.h"
 
@@ -37,7 +38,7 @@ struct SM_Linker {
     SM_Hsm hsm;
 
     uint8_t seqIter;
-    SST_EQueue genericDeferMsgQueue;
+    SM_LinkEQueue genericDeferMsgQueue;
     SM_LinkPendingTable pendingTbl;
     SM_LinkDeferTable deferTbl;
 
@@ -48,25 +49,27 @@ struct SM_Linker {
     SM_Link_TrigMsgSending trigSending;
 };
 
-// IOrhcestrator::IPub =======================================================
+// IOrchestrator::IPub =======================================================
 void SM_Linker_ctor(SM_Linker *me,
-                    SST_Evt const **deferSto, size_t deferSize);
+                    SM_LinkEvtBase const **deferSto, size_t deferSize);
 
 void SM_Linker_init(SM_Linker *me, void const * const evt);
 
 bool SM_Linker_mountDeferQ(SM_Linker *me,
-                           SST_Evt const **sto, size_t capacity,
-                           SM_LinkDeferMount_Match isType);
+                           SM_LinkEvtBase const **sto, size_t capacity,
+                           SM_Link_IsDeferType isDeferType);
 
 // IContract::IPort ==========================================================
 void SM_Linker_deferFail(SM_Linker *me, SM_Link_Evt const *evt,
-                        SST_EQueue const *queue);
+                        SM_LinkEQueue const *queue);
 
 void SM_Linker_enterFail(SM_Linker *me, SM_Link_Evt const *evt);
 
 // ISelfPost::IPort ==========================================================
+// Queue for the owning AO; neither port may dispatch the HSM inline.
 void SM_Linker_selfPost(SM_Linker *me, void const *evt);
 
+// Move one deferred event to the front of the owner inbox; empty is a no-op.
 void SM_Linker_selfRecall(SM_Linker *me, void *eQueue);
 
 #endif // SM_LINKER_H_

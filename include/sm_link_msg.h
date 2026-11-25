@@ -99,6 +99,4 @@ typedef SM_Link_Evt const * (*IMsgIO_Sink_MakeAck)(SM_Link_Evt const *msg);
 // gc msg's pld
 void SM_Link_MsgIO_pldGc(SM_Link_Evt const *evt);
 
-// IMsgIO ====================================================================
-
 #endif // SM_LINK_MSG_H_

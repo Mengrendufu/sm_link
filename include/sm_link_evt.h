@@ -12,7 +12,7 @@
 
 //============================================================================
 #include <stdint.h>
-#include "sst.h"
+#include "sm_link_port.h"
 
 // internal signals ==========================================================
 enum SM_Link_Signals {
@@ -42,14 +42,14 @@ typedef struct {
 
 // msg event
 typedef struct {
-    SST_Evt super;
+    SM_LinkEvtBase super;
     SM_Link_DispatchCtx ctx;
     SM_Link_Msg msg;
 } SM_Link_Evt;
 
 // event when done
 typedef struct {
-    SST_Evt super;
+    SM_LinkEvtBase super;
     void *ctxLinker;
     SM_Link_Evt const *ctx;
 } SM_LinkDoneEvt;
