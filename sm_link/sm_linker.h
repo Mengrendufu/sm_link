@@ -29,6 +29,7 @@ typedef void (*SM_Link_RecvFrameProcess)(SM_Linker *me,
 typedef void (*SM_LinkSink_TranDoneNotify)(SM_Linker *me,
                                            SM_Link_Evt const *evt,
                                            SM_LinkDoneEvt *done);
+
 typedef void (*SM_Link_TrigMsgSending)(
     SM_Linker *me, SM_Link_Evt const *evt,
     uint8_t seq, SM_LinkSink_TranDoneNotify done);

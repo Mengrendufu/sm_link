@@ -5,10 +5,10 @@
 #include "sm_link_msg.h"
 #include "sm_assert.h"
 
+//============================================================================
 SM_DEFINE_MODULE("sm_linker")
 
-static void SM_Linker_sendReady_(SM_Linker *me, SM_Link_Evt const *evt);
-
+// HSM =======================================================================
 // TOP-initial
 static SM_StatePtr SM_Linker_TOP_initial(void * const me);
 
@@ -43,16 +43,7 @@ static SM_HsmState SM_Linker_transBusy = {
     &SM_Linker_transBusy_                   // handler_
 };
 
-static SM_StatePtr SM_Linker_TOP_initial(void * const me) {
-    (void)me;
-    return _SM_INIT(&SM_Linker_active);
-}
-
-static SM_StatePtr SM_Linker_active_init_(void * const me) {
-    (void)me;
-    return _SM_INIT(&SM_Linker_transIdle);
-}
-
+// helpers ===================================================================
 // IPriv: defer an event into a caller-selected queue; false on full.
 static bool SM_Linker_deferMsg_(SM_LinkEQueue *queue,
                                 SM_Link_Evt const *evt)
@@ -71,6 +62,10 @@ static bool SM_Linker_deferFront_(SM_LinkEQueue *queue,
 static SM_LinkDeferQ *SM_Linker_findEndpoint_(SM_Linker *me,
                                               SM_Link_Evt const *evt)
 {
+    // DEFERRABLE and PENDABLE are orthogonal. A non-pendable event cannot
+    // hold a front across a busy window (its front clears at its own
+    // TRAN_DONE), so it only ever waits behind a pendable one and leaves the
+    // queue as a plain, non-pendable event.
     return SM_LinkMsg_isDeferrable(evt) ?
            SM_LinkDeferTable_find(&me->deferTbl, evt) :
            NULL;
@@ -143,9 +138,61 @@ static void SM_Linker_sendAck_(SM_Linker *me, SM_Link_Evt const *frame) {
 
 static void SM_Linker_sendReady_(SM_Linker *me, SM_Link_Evt const *evt) {
     uint8_t const seq = me->seqIter++;
+
+    // A pendable event outlives this send: it waits for an ACK and may be
+    // resent. Only a pooled event survives that window, because the pool
+    // does not hand out a block that is still referenced. A static event
+    // would be reused by the application before the transfer ends.
+    SM_REQUIRE(!SM_LinkMsg_isPendable(evt) ||
+               SM_LINK_EVT_IS_POOLED(&evt->super));
+
     me->trigSending(me, evt, seq, SM_Linker_txComplete_);
 }
 
+// Orchestrator ==============================================================
+void SM_Linker_ctor(SM_Linker *me,
+                    SM_LinkEvtBase const **deferSto, size_t deferSize)
+{
+    SM_REQUIRE(me != NULL);
+    // Busy defer is unconditional: a zero-capacity generic queue fails
+    // every busy-window TRAN_MSG.
+    SM_REQUIRE(deferSto != NULL && deferSize > 0U);
+    SM_LINK_QUEUE_INIT(&me->genericDeferMsgQueue, deferSto, deferSize);
+    me->seqIter = 0U;
+    me->instMatch = NULL;
+    me->makeAck = NULL;
+    me->recvProcess = NULL;
+    me->trigSending = NULL;
+}
+
+bool SM_Linker_mountDeferQ(SM_Linker *me,
+                           SM_LinkEvtBase const **sto, size_t capacity,
+                           SM_Link_IsDeferType isDeferType)
+{
+    SM_REQUIRE(me != NULL);
+    return SM_LinkDeferTable_mount(&me->deferTbl, sto, capacity, isDeferType);
+}
+
+void SM_Linker_init(SM_Linker *me, void const * const evt) {
+    (void)evt;
+    SM_REQUIRE(me != NULL);
+    SM_REQUIRE(me->instMatch != NULL && me->makeAck != NULL);
+    SM_REQUIRE(me->recvProcess != NULL && me->trigSending != NULL);
+    SM_Hsm_init_(&me->hsm, SM_Linker_TOP_initial);
+}
+
+// HSM implementation ========================================================
+// TOP-initial
+static SM_StatePtr SM_Linker_TOP_initial(void * const me) {
+    (void)me;
+    return _SM_INIT(&SM_Linker_active);
+}
+
+// active
+static SM_StatePtr SM_Linker_active_init_(void * const me) {
+    (void)me;
+    return _SM_INIT(&SM_Linker_transIdle);
+}
 static SM_RetState SM_Linker_active_(void * const hsm, void const * const evt) {
     SM_Hsm * const me = hsm;
     SM_LinkEvtBase const * const e = evt;
@@ -182,6 +229,7 @@ static SM_RetState SM_Linker_active_(void * const hsm, void const * const evt) {
     }
 }
 
+// idle
 static SM_RetState SM_Linker_transIdle_(void * const hsm, void const * const evt) {
     SM_Hsm * const me = hsm;
     SM_LinkEvtBase const * const e = evt;
@@ -215,6 +263,7 @@ static SM_RetState SM_Linker_transIdle_(void * const hsm, void const * const evt
     }
 }
 
+// busy
 static SM_RetState SM_Linker_transBusy_(void * const hsm, void const * const evt) {
     SM_Hsm * const me = hsm;
     SM_LinkEvtBase const * const e = evt;
@@ -271,35 +320,4 @@ static SM_RetState SM_Linker_transBusy_(void * const hsm, void const * const evt
             return _SM_SUPER();
         }
     }
-}
-
-void SM_Linker_ctor(SM_Linker *me,
-                    SM_LinkEvtBase const **deferSto, size_t deferSize)
-{
-    SM_REQUIRE(me != NULL);
-    // Busy defer is unconditional: a zero-capacity generic queue fails
-    // every busy-window TRAN_MSG.
-    SM_REQUIRE(deferSto != NULL && deferSize > 0U);
-    SM_LINK_QUEUE_INIT(&me->genericDeferMsgQueue, deferSto, deferSize);
-    me->seqIter = 0U;
-    me->instMatch = NULL;
-    me->makeAck = NULL;
-    me->recvProcess = NULL;
-    me->trigSending = NULL;
-}
-
-bool SM_Linker_mountDeferQ(SM_Linker *me,
-                           SM_LinkEvtBase const **sto, size_t capacity,
-                           SM_Link_IsDeferType isDeferType)
-{
-    SM_REQUIRE(me != NULL);
-    return SM_LinkDeferTable_mount(&me->deferTbl, sto, capacity, isDeferType);
-}
-
-void SM_Linker_init(SM_Linker *me, void const * const evt) {
-    (void)evt;
-    SM_REQUIRE(me != NULL);
-    SM_REQUIRE(me->instMatch != NULL && me->makeAck != NULL);
-    SM_REQUIRE(me->recvProcess != NULL && me->trigSending != NULL);
-    SM_Hsm_init_(&me->hsm, SM_Linker_TOP_initial);
 }

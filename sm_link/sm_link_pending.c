@@ -27,10 +27,10 @@ bool SM_LinkPendingTable_enter(SM_LinkPendingTable *me,
     freeSlot = me->size;
     for (i = 0U; i < me->size; ++i) {
         SM_Link_Evt const *entry = me->sto[i];
-        if (entry == evt) {
-            SM_REQUIRE(entry != evt);
-            return false;
-        }
+
+        // contract: the caller guarantees the event is not already pending
+        SM_REQUIRE(entry != evt);
+
         if (entry == NULL && freeSlot == me->size) {
             freeSlot = i;
         }
