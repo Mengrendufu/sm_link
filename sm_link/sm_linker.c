@@ -59,8 +59,8 @@ static bool SM_Linker_deferFront_(SM_LinkEQueue *queue,
     return SM_LINK_QUEUE_ENTER_LIFO(queue, &evt->super);
 }
 
-static SM_LinkDeferQ *SM_Linker_findEndpoint_(SM_Linker *me,
-                                              SM_Link_Evt const *evt)
+static SM_LinkDeferQ *SM_Linker_findDeferQ_(SM_Linker *me,
+                                            SM_Link_Evt const *evt)
 {
     // DEFERRABLE and PENDABLE are orthogonal. A non-pendable event cannot
     // hold a front across a busy window (its front clears at its own
@@ -80,17 +80,17 @@ static void SM_Linker_retryMsg_(SM_Link_Evt const *retry)
 }
 
 static bool SM_Linker_finishMsg_(SM_Linker *me, SM_Link_Evt const *ended) {
-    SM_LinkDeferQ *ep = SM_Linker_findEndpoint_(me, ended);
+    SM_LinkDeferQ *dq = SM_Linker_findDeferQ_(me, ended);
     bool recalled = false;
-    if (ep != NULL && ep->front == ended) {
-        SM_LinkEvtBase const *next = SM_LINK_QUEUE_PEEK(&ep->queue);
+    if (dq != NULL && dq->front == ended) {
+        SM_LinkEvtBase const *next = SM_LINK_QUEUE_PEEK(&dq->queue);
         // Reserve the successor
         // before recall moves its reference to the inbox.
-        ep->front = next != NULL ?
+        dq->front = next != NULL ?
                     SM_LINK_EVT_DOWNCAST(SM_Link_Evt, next) :
                     NULL;
-        if (ep->front != NULL) {
-            SM_Linker_selfRecall(me, &ep->queue);
+        if (dq->front != NULL) {
+            SM_Linker_selfRecall(me, &dq->queue);
             recalled = true;
         }
     }
@@ -223,6 +223,13 @@ static SM_RetState SM_Linker_active_(void * const hsm, void const * const evt) {
                                               SM_Linker_dropEndedMsg_);
             return _SM_HANDLED();
         }
+        case SM_LINK_TRAN_DONE_SIG: {
+            // Only transBusy owns a completion. Reaching active with one
+            // means the owner reported a send that was never started, or
+            // reported the same send twice.
+            SM_ERROR("TRAN_DONE without a transfer in flight");
+            return _SM_HANDLED();
+        }
         default: {
             return _SM_SUPER();
         }
@@ -237,25 +244,35 @@ static SM_RetState SM_Linker_transIdle_(void * const hsm, void const * const evt
         case SM_LINK_TRAN_MSG_SIG: {
             SM_Linker *ao = container_of(me, SM_Linker, hsm);
             SM_Link_Evt const *tx = SM_LINK_EVT_DOWNCAST(SM_Link_Evt, e);
-            SM_LinkDeferQ *ep;
+            SM_LinkDeferQ *dq;
             SM_REQUIRE(tx->ctx.linker == ao && tx->msg.raw != NULL);
-            ep = SM_Linker_findEndpoint_(ao, tx);
-            if (ep != NULL && ep->front != NULL && ep->front != tx) {
-                if (SM_Linker_deferMsg_(&ep->queue, tx)) {
-                    SM_LinkMsg_setDeferred((SM_Link_Evt *)tx, true);
+
+            // does this message have to keep its order?
+            if (SM_LinkMsg_isDeferrable(tx)) {
+                dq = SM_LinkDeferTable_find(&ao->deferTbl, tx);
+                SM_REQUIRE(dq != NULL);
+
+                // is it blocked by an earlier one on that queue?
+                if (dq->front != NULL && dq->front != tx) {
+                    if (SM_Linker_deferMsg_(&dq->queue, tx)) {
+                        SM_LinkMsg_setDeferred((SM_Link_Evt *)tx, true);
+                    } else {
+                        SM_Linker_deferFail(ao, tx, &dq->queue);
+                        SM_Link_MsgIO_pldGc(tx);
+                    }
+                    SM_Linker_selfRecall(ao, &ao->genericDeferMsgQueue);
+                    return _SM_HANDLED();
                 } else {
-                    SM_Linker_deferFail(ao, tx, &ep->queue);
-                    SM_Link_MsgIO_pldGc(tx);
+                    dq->front = tx; // ready to block later one
+                    SM_LINK_EVT_RETAIN(e);
+                    SM_Linker_sendReady_(ao, tx);
+                    return _SM_TRAN(&SM_Linker_transBusy);
                 }
-                SM_Linker_selfRecall(ao, &ao->genericDeferMsgQueue);
-                return _SM_HANDLED();
+            } else {
+                SM_LINK_EVT_RETAIN(e);
+                SM_Linker_sendReady_(ao, tx);
+                return _SM_TRAN(&SM_Linker_transBusy);
             }
-            if (ep != NULL) {
-                ep->front = tx;
-            }
-            SM_LINK_EVT_RETAIN(e);
-            SM_Linker_sendReady_(ao, tx);
-            return _SM_TRAN(&SM_Linker_transBusy);
         }
         default: {
             return _SM_SUPER();
