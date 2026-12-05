@@ -1,72 +1,82 @@
 cmake_minimum_required(VERSION 3.16)
-project(sm_link VERSION 0.1.0 LANGUAGES C)
+project(sm_link_app VERSION 0.1.0 LANGUAGES C)
 
-if(TARGET sm_hsm)
-    set(sm_link_hsm_target sm_hsm)
-else()
-    set(SM_LINK_HSM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sm_hsm"
-        CACHE PATH "Path to sm_hsm when no sm_hsm target is provided")
-    add_library(sm_link_hsm STATIC "${SM_LINK_HSM_DIR}/src/sm_hsm.c")
-    target_include_directories(sm_link_hsm PUBLIC
-        "${SM_LINK_HSM_DIR}/include"
-        PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ports")
-    target_compile_features(sm_link_hsm PUBLIC c_std_99)
-    set_target_properties(sm_link_hsm PROPERTIES C_EXTENSIONS OFF)
-    set(sm_link_hsm_target sm_link_hsm)
+# The kernel and the wire codec are pinned as submodules under 3rd_party/.
+set(SM_LINK_SST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/sst"
+    CACHE PATH "Path to the sm_sst kernel")
+set(SM_LINK_HDLC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/3rd_party/hdlc"
+    CACHE PATH "Path to sm_hdlc")
+set(SVC_PRESET "local" CACHE STRING "Endpoint identity: local or remote")
+if(NOT SVC_PRESET MATCHES "^(local|remote)$")
+    message(FATAL_ERROR "SVC_PRESET must be local or remote")
 endif()
 
+set(SST_HSM_DIR "${SM_LINK_SST_DIR}/3rd_party/sm_hsm")
+
+# ---- SST kernel: the core units plus the POSIX port ---------------------
+add_library(sst STATIC
+    "${SM_LINK_SST_DIR}/src/sst_defer.c"
+    "${SM_LINK_SST_DIR}/src/sst_equeue.c"
+    "${SM_LINK_SST_DIR}/src/sst_evt.c"
+    "${SM_LINK_SST_DIR}/src/sst_evt_attrs.c"
+    "${SM_LINK_SST_DIR}/src/sst_kernel.c"
+    "${SM_LINK_SST_DIR}/src/sst_mpool.c"
+    "${SM_LINK_SST_DIR}/src/sst_pubsub.c"
+    "${SM_LINK_SST_DIR}/src/sst_pubsub_attrs.c"
+    "${SM_LINK_SST_DIR}/src/sst_task.c"
+    "${SM_LINK_SST_DIR}/src/sst_task_attrs.c"
+    "${SM_LINK_SST_DIR}/src/sst_time_evt.c"
+    "${SM_LINK_SST_DIR}/src/sst_time_evt_attrs.c"
+    "${SM_LINK_SST_DIR}/ports/posix/sst_port.c")
+target_include_directories(sst PUBLIC
+    "${SM_LINK_SST_DIR}/include"
+    "${SM_LINK_SST_DIR}/ports/posix"
+    "${CMAKE_CURRENT_SOURCE_DIR}/application")
+target_compile_definitions(sst PUBLIC _POSIX_C_SOURCE=200809L)
+target_compile_features(sst PUBLIC c_std_99)
+find_package(Threads REQUIRED)
+target_link_libraries(sst PUBLIC Threads::Threads)
+
+# ---- sm_hsm: hierarchy core; its consumer port is ports/sm_port.h ------
+add_library(sm_hsm STATIC "${SST_HSM_DIR}/src/sm_hsm.c")
+target_include_directories(sm_hsm
+    PUBLIC "${SST_HSM_DIR}/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ports")
+target_compile_features(sm_hsm PUBLIC c_std_99)
+
+# ---- sm_link: the passive Linker HSM, one peer-independent unit ---------
 add_library(sm_link STATIC
-    src/sm_linker.c
-    src/sm_link_pending.c
-    src/sm_link_defer.c)
+    sm_link/sm_linker.c
+    sm_link/sm_link_pending.c
+    sm_link/sm_link_defer.c)
 target_include_directories(sm_link PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    ${CMAKE_CURRENT_SOURCE_DIR}/ports)
-option(SM_LINK_BUILD_EXAMPLES "Build the sm_link examples" OFF)
-set(SM_LINK_PORT_HEADER "" CACHE FILEPATH "Custom SmLink port header (empty uses SST)")
-if(SM_LINK_BUILD_EXAMPLES AND (SM_LINK_PORT_HEADER OR TARGET sm_sst OR SM_LINK_SST_PORT_DIR))
-    message(FATAL_ERROR "The examples require a bundled SST port")
-endif()
-if(SM_LINK_PORT_HEADER)
-    get_filename_component(sm_link_port_header "${SM_LINK_PORT_HEADER}" ABSOLUTE
-        BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-    if(NOT EXISTS "${sm_link_port_header}" OR IS_DIRECTORY "${sm_link_port_header}")
-        message(FATAL_ERROR "SmLink port header not found: ${sm_link_port_header}")
-    endif()
-    target_compile_definitions(sm_link PUBLIC "SM_LINK_PORT_HEADER=\"${sm_link_port_header}\"")
-elseif(TARGET sm_sst)
-    target_link_libraries(sm_link PUBLIC sm_sst)
-else()
-    set(SM_LINK_SST_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../sm_sst"
-        CACHE PATH "Path to the sm_sst headers")
-    set(SM_LINK_SST_PORT_DIR "" CACHE PATH "Directory containing the consumer's sst_port.h")
-    if(WIN32 AND NOT SM_LINK_SST_PORT_DIR)
-        set(SM_LINK_SST_PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ports/win32")
-        target_sources(sm_link PRIVATE
-            "${SM_LINK_SST_DIR}/sst_c/src/sst.c"
-            ports/win32/sst_port.c
-            ports/sst_evt_pool.c)
-    elseif(UNIX AND NOT SM_LINK_SST_PORT_DIR)
-        set(SM_LINK_SST_PORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ports/posix")
-        target_sources(sm_link PRIVATE
-            "${SM_LINK_SST_DIR}/sst_c/src/sst.c"
-            ports/posix/sst_port.c
-            ports/sst_evt_pool.c)
-        find_package(Threads REQUIRED)
-        target_link_libraries(sm_link PUBLIC Threads::Threads)
-        target_compile_definitions(sm_link PUBLIC _POSIX_C_SOURCE=200809L)
-    elseif(NOT EXISTS "${SM_LINK_SST_PORT_DIR}/sst_port.h")
-        message(FATAL_ERROR "Set SM_LINK_SST_PORT_DIR to your SST port or provide an sm_sst target")
-    endif()
-    target_include_directories(sm_link PUBLIC
-        "${SM_LINK_SST_DIR}/include" "${SM_LINK_SST_PORT_DIR}")
-endif()
-target_link_libraries(sm_link PUBLIC ${sm_link_hsm_target})
+    "${CMAKE_CURRENT_SOURCE_DIR}/sm_link"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ports")
+target_link_libraries(sm_link PUBLIC sst sm_hsm)
 target_compile_features(sm_link PUBLIC c_std_99)
-set_target_properties(sm_link PROPERTIES C_EXTENSIONS OFF)
 
-if(SM_LINK_BUILD_EXAMPLES)
-    add_subdirectory(examples)
-endif()
+# ---- HDLC framing, used by the UDP carrier ------------------------------
+add_subdirectory("${SM_LINK_HDLC_DIR}" "${CMAKE_BINARY_DIR}/sm_hdlc")
 
-# Historical tests are retained but not built or registered.
+# ---- the peer application ----------------------------------------------
+add_executable(service
+    application/main.c
+    application/proto/svc_msg.c
+    application/proto/svc_carrier.c
+    application/svc_link.c
+    application/svc_service.c
+    bsp/bsp.c)
+target_include_directories(service PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/ports"
+    "${CMAKE_CURRENT_SOURCE_DIR}/application/proto"
+    "${CMAKE_CURRENT_SOURCE_DIR}/application"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bsp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/bsp/config/${SVC_PRESET}")
+target_link_libraries(service PRIVATE
+    sm_link sm_hdlc_encoder sm_hdlc_decoder)
+target_compile_features(service PRIVATE c_std_99)
+target_compile_options(service PRIVATE -Wall -Wextra)
+
+foreach(target IN ITEMS sst sm_hsm sm_link service)
+    set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
+endforeach()

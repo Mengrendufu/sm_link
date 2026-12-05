@@ -1,11 +1,15 @@
 # sm_link
 
-`include/` and `src/` contain the passive Linker HSM. `ports/` holds the
-platform-neutral `sm_port.h` plus bundled host SST ports under
-`ports/win32` and `ports/posix`. `examples/` builds two peer
-control-module images over UDP/HDLC (see "Peer Services"); the `sm_link`
-target itself does not link HDLC. Historical `tests/` sources are
-not built or registered and do not validate the current API.
+This repository is an application, not a reusable component: one process
+image that talks to a mirrored peer over UDP/HDLC. `sm_link/` is the
+passive Linker HSM, built as its own library because the link is what this
+application is about. `ports/` is the project's port panel: `sm_port.h`
+adapts the HSM's `container_of` need and `sm_link_port.h` maps the
+linker's port surface onto SST. `application/` holds the wire format, the
+two AOs and the composition root. `bsp/` holds the board
+preset, the tick driver and the process-wide fault hooks. The kernel (`sm_sst`) and the codec
+(`sm_hdlc`) are pinned under `3rd_party/` as submodules; no port is
+bundled here.
 
 ## Behavior Ownership
 
@@ -20,11 +24,11 @@ ACK pairing. HDLC instances and drivers belong to the application.
 `SM_Linker_deferFail()`, `SM_Linker_enterFail()` and
 `SM_Link_MsgIO_pldGc()` remain application ports.
 
-The bundled host ports provide `SST_newRef` and `SST_gc` in `ports/<host>/sst_port.c`,
-and exposes them alongside
-`SST_EQueue_enterFIFO`, `SST_Task_recall`, `SST_EQueue_peek` and
-`SST_EQueue_enterLIFO` through
-`sst.h`. These are port extensions, not upstream SST APIs.
+`ports/sm_link_port.h` maps that surface onto the SST kernel:
+`SST_EQueue_enFIFO/enLIFO` for the queue operations, `queue->frontEvt` for
+the peek, and `SST_Evt_refCtr_inc_`/`SST_Evt_gc` for reference counting.
+Static (non-pooled) events keep the no-op contract: the retain wrapper
+skips them, matching SST's own `poolId == 0` rule.
 An AO inbox must have room for both `SST_Task_post()` and a non-empty
 `SST_Task_recall()`; overflow is a contract violation, not a recoverable refusal.
 While busy, the linker appends TX input to its generic defer queue.
@@ -208,33 +212,46 @@ remains with the application's event owner.
 
 ## Peer Services
 
-`examples/` builds two equal-status control-module images that exchange
+`application/` builds two equal-status control-module images that exchange
 pendable commands over UDP/HDLC, exercising ACK, pending, retry and defer
-in both directions at once. Layout: `aos/sm_link` is the host AO (one
-Linker HSM, one retry timer, codec
+in both directions at once. Layout: `application/svc_link.c` is the host AO
+(one Linker HSM, one retry timer, codec
 instances, UDP socket, receive-pump side thread, `trigMsgSending`
-backend); `aos/service` is the business AO (a cadence timer originating
-CMDs, the inbound delivery sink, and the process's
-`deferFail`, `enterFail` policies); `proto/` is the process coupling
-surface (wire layout `Seq | RecID | Len | type | xferId | data`, the
+backend); `application/svc_service.c` is the business AO (a cadence timer
+originating CMDs, the inbound delivery sink, and the process's
+`deferFail`, `enterFail` policies); `application/proto/` is the process
+coupling surface (wire layout `Seq | RecID | Len | type | xferId | data`, the
 message classification, ACK hooks and pooled carrier);
-`bsp/config/{local,remote}/bsp_addr.h` holds the two mirrored endpoint
-identities selected at configure time.
+`bsp/config/{local,remote}/bsp_config.h` holds the two mirrored endpoint
+identities and cadence seeds selected at configure time.
 
 Each build tree produces one image through the `SVC_PRESET` board preset:
 
 ```sh
-cmake -S . -B build-local  -DSM_LINK_BUILD_EXAMPLES=ON -DSVC_PRESET=local
+cmake -S . -B build-local  -DSVC_PRESET=local
 cmake --build build-local
-cmake -S . -B build-remote -DSM_LINK_BUILD_EXAMPLES=ON -DSVC_PRESET=remote
+cmake -S . -B build-remote -DSVC_PRESET=remote
 cmake --build build-remote
 ```
 
 `local` binds 10.0.0.1:9001 with peer 10.0.0.2:9002; `remote` mirrors it.
-Both binaries land at `examples/Service` inside their build tree.
+Both images are named `service` at the top of their build tree.
+
+This repository pins its two dependencies, so clone recursively:
+
+```sh
+git submodule update --init --recursive
+```
+
+`3rd_party/sst` carries its own `3rd_party/sm_hsm` submodule, referenced
+from that repository's `.gitmodules` over SSH, so pulling it needs SSH
+access. The FreeRTOS and CMSIS submodules `sm_sst` also declares stay
+uninitialized because this application builds only the kernel's core units
+and the POSIX port. `SM_LINK_SST_DIR` and `SM_LINK_HDLC_DIR` override the
+`3rd_party/` defaults.
 
 The intended link is two network namespaces over a veth pair so `tc
-netem` impairs only the lab path. `examples/scripts/netlab.sh` wraps the
+netem` impairs only the lab path. `scripts/netlab.sh` wraps the
 topology: `up` creates namespaces/addresses, `impair "loss 30%"` attaches
 netem per egress (second argument impairs the other direction, enabling
 asymmetric cases), `heal` clears qdiscs, `run <localBin> <remoteBin>`
@@ -257,70 +274,59 @@ pending table; a lost ACK produces a retransmitted frame, so receivers may
 log duplicate xferIds — duplicates are expected, the link guarantees
 delivery effort, not dedup or order.
 
-## Compile-Time Port
+## SST Port Mapping
 
-`ports/sm_link_port.h` maps the core to SST by default.
-`include/sm_link_port_template.h` is a template, not a build input.
-To build without SST, copy and adapt the template in the application's
-ports directory, then configure
-`-DSM_LINK_PORT_HEADER=/absolute/path/to/my_link_port.h`.
-CMake passes the selection to consumers of `sm_link` and skips all SST
-sources, headers and libraries. The bundled UDP/HDLC examples require
-the default SST port. Non-CMake builds must use the same quoted
-`SM_LINK_PORT_HEADER` definition in the library and all consumers:
-the selected types determine the layout of public structs.
+`ports/sm_link_port.h` is the only file that names SST. It fixes
+`SM_LinkEvtBase` to `SST_Evt` and `SM_LinkEQueue` to `SST_EQueue`, then maps
+the linker's internal port surface onto the kernel:
 
-The custom header maps `SM_LinkEvtBase` and `SM_LinkEQueue` to complete
-types using macros, and supplies these operations (macros may delegate to
-typed inline functions):
-
-| Operation | Contract |
+| Operation | SST mapping |
 | --- | --- |
-| `SM_LINK_EVT_SIG(evt)` / `SM_LINK_EVT_SET_SIG(evt, sig)` | Read and write the signal without changing other event metadata. Link carriers embed the base as their first member. |
-| `SM_LINK_EVT_RETAIN(evt)` / `SM_LINK_EVT_RELEASE(evt)` | Acquire or drop one event reference. Externally managed static events may use no-ops. These operations do not replace payload GC. |
-| `SM_LINK_QUEUE_INIT(queue, storage, size)` | Initialize an empty queue over `size` caller-owned `SM_LinkEvtBase const *` slots. |
-| `SM_LINK_QUEUE_PEEK(queue)` | Borrow the event that recall would move next, or return `NULL` if empty. Does not change references or queue state. |
-| `SM_LINK_QUEUE_ENTER_FIFO(queue, evt)` / `SM_LINK_QUEUE_ENTER_LIFO(queue, evt)` | Append or prepend; return `true` and retain one reference on success. Return `false` without changing the queue or references when full. |
+| `SM_LINK_EVT_SIG(evt)` / `SM_LINK_EVT_SET_SIG(evt, sig)` | `evt->sig` |
+| `SM_LINK_EVT_RETAIN(evt)` / `SM_LINK_EVT_RELEASE(evt)` | `SST_Evt_refCtr_inc_` for pooled events and a no-op for static ones; `SST_Evt_gc` |
+| `SM_LINK_QUEUE_INIT(queue, storage, size)` | `SST_EQueue_init` over caller-owned `SST_Evt const *` slots |
+| `SM_LINK_QUEUE_PEEK(queue)` | `queue->frontEvt`, the event recall would move next |
+| `SM_LINK_QUEUE_ENTER_FIFO(queue, evt)` / `SM_LINK_QUEUE_ENTER_LIFO(queue, evt)` | `SST_EQueue_enFIFO` / `SST_EQueue_enLIFO`; both retain one reference on success and return `false` when full |
 
-`SM_Linker_selfPost` and `SM_Linker_selfRecall` are still supplied by
-the host. Posting must keep the event alive until dispatch, including
-when the caller drops its detached pending reference after posting.
-Recall moves one event from the defer queue to the front of the host
-inbox and transfers the queue reference; an empty queue is a no-op.
-Neither operation dispatches the HSM inline.
+`SST_EQueue_init()` takes a 16-bit length, so every capacity the
+application binds must fit `SST_EQUEUE_CTR_SIZE`; `application/sst_config.h`
+picks one byte. RETAIN/RELEASE cover the event reference only; payload
+reclamation stays with `SM_Link_MsgIO_pldGc()`.
+
+`SM_Linker_selfPost` and `SM_Linker_selfRecall` remain application ports.
+Posting must keep the event alive until dispatch, including when the caller
+drops its detached pending reference after posting. Recall moves one event
+from the defer queue to the front of the host inbox and transfers the queue
+reference; an empty queue is a no-op. Neither operation dispatches the HSM
+inline.
 
 ## Static Checks
 
 Use strict compiler `-fsyntax-only` and compile-only `-fanalyzer`, including
-disabled-assertion configurations. Include this module's headers plus sibling
-`sm_hsm/include` and the selected port's include paths.
+disabled-assertion configurations. Include `sm_link`, `ports`,
+`application/proto`, `application`, `bsp` and the selected
+`bsp/config/<preset>`, plus sm_sst's `include` and `ports/posix`.
 
-On Win32 and POSIX hosts, unless the application supplies an `sm_sst`
-target or sets `SM_LINK_SST_PORT_DIR`, CMake uses the matching bundled
-port and the SST C core; the POSIX port links pthreads.
-Call `SST_init()` once before starting tasks. Workers live until process
-exit. Do not post to an AO before its synchronous init has finished.
-`SST_Task_run()` uses application-provided `SST_onStart` and `SST_onIdle`.
-Use `SST_EQueue_init()` through `sst.h` with caller-owned event
-pointer storage. `SST_EQueue_enterFIFO(queue, evt)` appends to the defer
-queue without requiring a task. `SST_Task_recall(task, queue)` inserts
-the event at the defer queue's pop end into the AO inbox front and returns
-false only if the defer queue is empty. Deferring a pooled event retains a separate reference
-before dispatch releases its own. On recall, the inbox retains a reference
-before Defer releases its own. The AO releases the inbox reference via
-`SST_gc()` after dispatch.
-Without pools, keep event carriers alive externally. The bundled event
-pool (`ports/sst_evt_pool.h/.c`) activates when `SST_EVT_POOL_NUM > 0`:
-it needs common_c's `static_pool` on the include path and is registered
-per pool through `SST_EvtPool_init(sto, poolSize, blockSize)` with
-caller-owned block storage before starting AOs. `SST_NEW` returns a
-block with one implicit publisher reference; posting transfers it to
-the queue; `SST_gc`/`SST_GC` release counted references.
-With a custom SST target or `SM_LINK_SST_PORT_DIR`, provide the same SST
-port extensions (`SM_LINK_SST_DIR` overrides the SST sources and headers,
-where applicable).
-Compile the AO and linker with the same `SST_EVT_POOL_NUM`: it changes the
-layout of `SST_Evt`.
+The kernel is initialized once through `SST_Kernel_init()`. `SST_Kernel_run()`
+releases the parked AO threads and then calls the application's
+`SST_Kernel_onStart()` and `SST_Kernel_onIdle()` in its idle loop. Workers
+live until process exit. Do not post to an AO before its synchronous init
+has finished. `SST_EQueue_init()` takes caller-owned event pointer storage.
+`SST_EQueue_enFIFO(queue, evt)` appends without requiring a task.
+`SST_Task_recall(task, queue)` inserts the defer queue's pop end at the AO
+inbox front and returns false only when the queue is empty. Deferring a
+pooled event retains a separate reference before dispatch releases its own;
+on recall the inbox retains one before the queue releases its own. The AO
+releases the inbox reference via `SST_GC()` after dispatch.
+
+`application/sst_config.h` is the single configuration for the image. It must
+agree across the kernel, the linker and both AOs because `SST_EVT_POOL_NUM`
+changes the layout of `SST_Evt`. It selects one pooled event pool; `main.c`
+registers `SST_MPOOL_EL(SvcCarrier)` storage through
+`SST_EvtPool_init(sto, poolSize, evtSize)` before starting the AOs.
+`SST_NEW(type, sig)` returns a block with one implicit publisher reference;
+posting transfers it to the queue; `SST_GC` releases counted references.
+Without pools, keep event carriers alive externally.
 
 Static checks do not validate runtime behavior, interleavings, real-time
 properties or hardware. Earlier vtable notes are preserved under

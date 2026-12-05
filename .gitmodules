@@ -1,0 +1,6 @@
+[submodule "3rd_party/sst"]
+	path = 3rd_party/sst
+	url = https://github.com/Mengrendufu/sm_sst.git
+[submodule "3rd_party/hdlc"]
+	path = 3rd_party/hdlc
+	url = https://github.com/Mengrendufu/sm_hdlc.git
