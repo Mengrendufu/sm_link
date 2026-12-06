@@ -22,46 +22,39 @@ static uint8_t wire_[96];
 static size_t wireLen_;
 
 // encoder facilitie =========================================================
-static void UdpLink_emitByte(void *ctx, uint8_t byte);
-static void UdpLink_encGc(void *ctx, uint8_t const *raw);
-static HdlcEncoderFrameSink ecdFrame;
+static void UdpLink_emitByte(uint8_t byte);
+static void UdpLink_encGc(uint8_t const *raw);
+static HdlcEncoderSink_Frame ecdFrame;
 
-// HdlcEncoderByteSink::emit::emit
-static void UdpLink_emitByte(void *ctx, uint8_t byte) {
-    (void)ctx;
+// HdlcEncoderByteSink::emit
+static void UdpLink_emitByte(uint8_t byte) {
     if (wireLen_ < sizeof wire_) {
         wire_[wireLen_++] = byte;
     }
 }
 
-// HdlcEncoderFrameSink::gc::gc
-static void UdpLink_encGc(void *ctx, uint8_t const *raw) {
-    (void)ctx;
+// HdlcEncoderGcSink::gc
+static void UdpLink_encGc(uint8_t const *raw) {
     (void)raw;
     ecdFrame.raw = (uint8_t const *)0;
 }
 
-// HdlcEncoderNotifySink::notify
-static void UdpLink_encNotify(void *ctx, HdlcEncoderStatus status);
-static HdlcEncoderNotifySink ecdNotify;
+// HdlcEncoderSink_DoneNotify::notify
+static void UdpLink_encNotify(HdlcEncoderStatus status);
 
 static bool encoding_;
-static void UdpLink_encNotify(void *ctx, HdlcEncoderStatus status) {
-    (void)ctx;
+static void UdpLink_encNotify(HdlcEncoderStatus status) {
     encoding_ = (status == HDLC_ENCODER_BUSY);
 }
 
 // decoder facilitie =========================================================
-static HdlcDecoderFrame *UdpLink_acquire(void *ctx);
-static void UdpLink_frameSink(void *ctx, HdlcDecoderFrame *frame);
-HdlcDecoderAcquireSink acquire;
-HdlcDecoderFrameSink frameSink;
+static HdlcDecoderFrame *UdpLink_acquire(void);
+static void UdpLink_frameDone(HdlcDecoderFrame *frame);
 
-// HdlcDecoderFrameSink::acquire
-static HdlcDecoderFrame *UdpLink_acquire(void *ctx) {
+// HdlcDecoderSink_FrameAcquire::acquire
+static HdlcDecoderFrame *UdpLink_acquire(void) {
     HdlcDecoderFrame *frame;
 
-    (void)ctx;
     frame = (HdlcDecoderFrame *)malloc(sizeof *frame);
     SM_REQUIRE(frame != NULL);
     frame->raw = (uint8_t *)malloc(96U);
@@ -70,9 +63,9 @@ static HdlcDecoderFrame *UdpLink_acquire(void *ctx) {
     return frame;
 }
 
-// HdlcDecoderFrameSink::emit
-static void UdpLink_frameSink(void *ctx, HdlcDecoderFrame *frame) {
-    CommBroker * const ao = ctx;
+// HdlcDecoderSink_FrameDone::frameDone
+static void UdpLink_frameDone(HdlcDecoderFrame *frame) {
+    CommBroker * const ao = &CommBroker_inst_;
 
     // to linker
     SM_Link_Evt *in = SST_NEW(SM_Link_Evt, SM_LINK_RECV_FRAME_SIG);
@@ -116,7 +109,7 @@ static int sock_ = -1;
 static struct sockaddr_in peer_;
 
 // recv pump =================================================================
-static void UdpLink_onRxByte_(CommBroker * const ao, uint8_t byte) {
+static void UdpLink_onRxByte_(uint8_t byte) {
     HdlcDecoderEvt ev;
 
     if (byte == (*HdlcFraming_defaultVtbl.frameFlag)()) {
@@ -127,18 +120,19 @@ static void UdpLink_onRxByte_(CommBroker * const ao, uint8_t byte) {
         ev.sig = HDLC_DECODER_BYTE_SIG;
     }
     ev.byte = byte;
-    HdlcDecoder_dispatch(&ao->decoderHdlcUdp, &ev);
+    HdlcDecoder_dispatch(&CommBroker_inst_.decoderHdlcUdp, &ev);
 }
 static void *UdpLink_rxPump_(void *arg) {
-    CommBroker * const ao = arg;
     uint8_t buf[96];
+
+    (void)arg;
 
     for (;;) {
         ssize_t const n = recvfrom(sock_, buf, sizeof buf, 0U,
                                    (struct sockaddr *)0, (socklen_t *)0);
         ssize_t i;
         for (i = 0; i < n; ++i) {
-            UdpLink_onRxByte_(ao, buf[i]);
+            UdpLink_onRxByte_(buf[i]);
         }
     }
     return (void *)0;
@@ -289,12 +283,13 @@ static bool UdpLink_isDeferSeqB(SM_Link_Evt const *evt) {
 }
 
 // construct =================================================================
-void UdpLink_ctor(CommBroker *ao) {
+void UdpLink_ctor(void) {
     static SM_LinkEvtBase const *genDefer_[32];
     static SM_Link_Evt const *pendingSto_[16];
     static SM_LinkDeferQ deferEpSto_[2];
     static SM_LinkEvtBase const *epDeferSto_[2][16];
 
+    CommBroker * const ao = &CommBroker_inst_;
     struct sockaddr_in local;
 
     (void)memset(&local, 0, sizeof local);
@@ -311,21 +306,13 @@ void UdpLink_ctor(CommBroker *ao) {
     peer_.sin_port = htons((uint16_t)BSP_REMOTE_PORT);
     SM_ALLEGE(inet_pton(AF_INET, BSP_REMOTE_ADDR, &peer_.sin_addr) == 1);
 
-    ecdFrame.emit.emit = &UdpLink_emitByte;
-    ecdFrame.emit.ctx = ao;
-    ecdFrame.gc.gc = &UdpLink_encGc;
-    ecdFrame.gc.ctx = ao;
+    ecdFrame.emit = &UdpLink_emitByte;
+    ecdFrame.gc = &UdpLink_encGc;
+    HdlcEncoder_ctor(&ao->encoderHdlcUdp, &HdlcFraming_defaultVtbl,
+                     &UdpLink_encNotify);
 
-    ecdNotify.notify = &UdpLink_encNotify;
-    ecdNotify.ctx = ao;
-    HdlcEncoder_ctor(&ao->encoderHdlcUdp, &HdlcFraming_defaultVtbl, ecdNotify);
-
-    acquire.acquire = &UdpLink_acquire;
-    acquire.ctx = ao;
-    frameSink.emit = &UdpLink_frameSink;
-    frameSink.ctx = ao;
     HdlcDecoder_ctor(&ao->decoderHdlcUdp, &HdlcFraming_defaultVtbl,
-                     acquire, frameSink);
+                     &UdpLink_acquire, &UdpLink_frameDone);
 
     SM_LinkPendingTable_ctor(&ao->linkerUdp.pendingTbl, pendingSto_,
                              ARRAY_NELEM(pendingSto_));
@@ -345,7 +332,7 @@ void UdpLink_ctor(CommBroker *ao) {
 }
 
 static pthread_t rxThread_;
-void UdpLink_start(CommBroker *ao) {
+void UdpLink_start(void) {
     SM_ALLEGE(pthread_create(&rxThread_, (pthread_attr_t const *)0,
-                             &UdpLink_rxPump_, ao) == 0);
+                             &UdpLink_rxPump_, (void *)0) == 0);
 }

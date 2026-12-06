@@ -25,6 +25,9 @@ typedef struct {
     HdlcDecoder decoderHdlcUdp;  // component
 } CommBroker;
 
+// The image hosts exactly one broker; the link hooks close over it.
+extern CommBroker CommBroker_inst_;
+
 typedef struct {
     SST_Evt super;                 // sig = COMM_BROKER_LINK_SELF_POST_SIG
     SM_Linker *linker;             // which link it came from

@@ -13,7 +13,7 @@
 //============================================================================
 SM_DEFINE_MODULE("comm_broker")
 
-static CommBroker CommBroker_inst_;
+CommBroker CommBroker_inst_;
 SST_Task * const AO_Broker = &CommBroker_inst_.super;
 
 static SM_Link_Evt retryTick_ = {
@@ -161,7 +161,7 @@ void CommBroker_ctor(void) {
     SST_TimeEvt_ctor(&CommBroker_inst_.retryEvt, COMM_BROKER_RETRY_TIMEOUT_SIG,
                      AO_Broker);
 
-    UdpLink_ctor(&CommBroker_inst_);
+    UdpLink_ctor();
 }
 
 void CommBroker_start(void) {
@@ -169,7 +169,7 @@ void CommBroker_start(void) {
     SST_Task_start(AO_Broker, (SST_TaskPrio)1U,
                    l_queue, (uint16_t)ARRAY_NELEM(l_queue),
                    (SST_Evt const *)0);
-    UdpLink_start(&CommBroker_inst_);
+    UdpLink_start();
 }
 
 // HSM implementation ========================================================

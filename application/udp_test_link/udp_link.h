@@ -7,7 +7,7 @@
 #include "comm_broker_priv.h"
 
 //============================================================================
-void UdpLink_ctor(CommBroker *ao);
-void UdpLink_start(CommBroker *ao);
+void UdpLink_ctor(void);
+void UdpLink_start(void);
 
 #endif // UDP_LINK_H_
