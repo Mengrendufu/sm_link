@@ -54,28 +54,30 @@ target_include_directories(sm_link PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/ports")
 target_link_libraries(sm_link PUBLIC sst sm_hsm)
 target_compile_features(sm_link PUBLIC c_std_99)
+target_compile_options(sm_link PRIVATE -O2 -Wall -Wextra)
 
 # ---- HDLC framing, used by the UDP carrier ------------------------------
 add_subdirectory("${SM_LINK_HDLC_DIR}" "${CMAKE_BINARY_DIR}/sm_hdlc")
 
 # ---- the peer application ----------------------------------------------
+# Sources, includes and flags mirror scripts/build.sh; the preset selects
+# bsp/config/<preset> for the endpoint identity and cadence seed.
 add_executable(service
     application/main.c
-    application/proto/svc_msg.c
-    application/proto/svc_carrier.c
-    application/svc_link.c
-    application/svc_service.c
+    application/comm_broker.c
+    application/comm_msg.c
+    application/udp_test_link/udp_link.c
     bsp/bsp.c)
 target_include_directories(service PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/ports"
-    "${CMAKE_CURRENT_SOURCE_DIR}/application/proto"
     "${CMAKE_CURRENT_SOURCE_DIR}/application"
+    "${CMAKE_CURRENT_SOURCE_DIR}/application/udp_test_link"
+    "${CMAKE_CURRENT_SOURCE_DIR}/ports"
     "${CMAKE_CURRENT_SOURCE_DIR}/bsp"
     "${CMAKE_CURRENT_SOURCE_DIR}/bsp/config/${SVC_PRESET}")
 target_link_libraries(service PRIVATE
     sm_link sm_hdlc_encoder sm_hdlc_decoder)
 target_compile_features(service PRIVATE c_std_99)
-target_compile_options(service PRIVATE -Wall -Wextra)
+target_compile_options(service PRIVATE -O2 -Wall -Wextra)
 
 foreach(target IN ITEMS sst sm_hsm sm_link service)
     set_target_properties(${target} PROPERTIES C_EXTENSIONS OFF)
